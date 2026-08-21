@@ -49,6 +49,7 @@ export type ProductId =
   | string;
 
 export type ProductKind =
+  | 'bar'
   | 'cereal'
   | 'dairy'
   | 'drink'
@@ -82,6 +83,8 @@ export interface Nutrition {
   readonly magnesium: number;
   readonly calcium: number;
 }
+
+export type NutritionType = 'calories' | 'carbs' | 'fat' | 'sugar' | 'protein';
 
 export interface Product {
   readonly id: ProductId;

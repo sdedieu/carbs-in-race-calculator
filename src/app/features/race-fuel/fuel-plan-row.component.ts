@@ -4,11 +4,13 @@ import { QuantityStepperComponent } from '../../shared/ui/quantity-stepper.compo
 import { EMPTY_NUTRITION } from '../../services/product.service';
 import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { NutritionTotalAmountsCardComponent } from '../../shared/ui/nutrition-total-amounts-card.component';
+import { TitleCasePipe } from '@angular/common';
 
 const HOST_BINDINGS = { class: 'block min-w-0' };
 const PRODUCT_KIND_BASE_CLASSES = 'h-11 w-3.5 rounded-full';
 const PRODUCT_KIND_CLASSES: Record<ProductKind, string> = {
   cereal: `${PRODUCT_KIND_BASE_CLASSES} bg-amber-600`,
+  bar: `${PRODUCT_KIND_BASE_CLASSES} bg-amber-500`,
   dairy: `${PRODUCT_KIND_BASE_CLASSES} bg-blue-500`,
   drink: `${PRODUCT_KIND_BASE_CLASSES} bg-blue-600`,
   electrolyte: `${PRODUCT_KIND_BASE_CLASSES} bg-teal-600`,
@@ -30,7 +32,12 @@ const PRODUCT_KIND_CLASSES: Record<ProductKind, string> = {
 
 @Component({
   selector: 'app-fuel-plan-row',
-  imports: [QuantityStepperComponent, NutritionValuesComponent, NutritionTotalAmountsCardComponent],
+  imports: [
+    QuantityStepperComponent,
+    NutritionValuesComponent,
+    NutritionTotalAmountsCardComponent,
+    TitleCasePipe,
+  ],
   host: HOST_BINDINGS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -42,7 +49,7 @@ const PRODUCT_KIND_CLASSES: Record<ProductKind, string> = {
       <div class="grid min-w-0 grid-cols-[14px_minmax(0,1fr)] items-center gap-3" role="cell">
         <span [class]="productKindClasses()" aria-hidden="true"></span>
         <div class="min-w-0">
-          <strong class="block [overflow-wrap:anywhere]">{{ product().name }}</strong>
+          <strong class="block [overflow-wrap:anywhere]">{{ product().name | titlecase }}</strong>
           <small class="text-sm font-semibold text-stone-500">
             {{ product().brand || 'Everyday food' }} / {{ product().serving }}
           </small>
@@ -74,7 +81,11 @@ export class FuelPlanRowComponent {
   readonly quantityChange = output<string | number>();
 
   readonly nutrition = computed<Nutrition>(() => {
-    return this.product().nutritionPer100g ?? EMPTY_NUTRITION;
+    return (
+      (this.product().type === 'race'
+        ? this.product().nutritionPerServing
+        : this.product().nutritionPer100g) ?? EMPTY_NUTRITION
+    );
   });
 
   protected readonly productKindClasses = computed(() => PRODUCT_KIND_CLASSES[this.product().kind]);

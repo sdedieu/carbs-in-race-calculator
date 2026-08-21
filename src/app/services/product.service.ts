@@ -1,4 +1,4 @@
-import { computed, debounced, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { Nutrition, Product, ProductQuantities } from './product.model';
 import { EMPTY, map, Observable, of, tap } from 'rxjs';
 import {
@@ -12,6 +12,7 @@ import {
   endAt,
   orderBy,
   deleteDoc,
+  where,
 } from '@angular/fire/firestore';
 import { rxResource } from '@angular/core/rxjs-interop';
 
@@ -55,7 +56,7 @@ export class ProductService {
     },
   });
 
-  productsResource = rxResource({
+  filteredProductsResource = rxResource<Product[], { search: string }>({
     params: () => ({
       search: this.searchLowerCase(),
     }),
@@ -70,7 +71,7 @@ export class ProductService {
       );
 
       const products$ = search
-        ? (collectionData(q, { idField: 'id' }) as Observable<Product[]>)
+        ? (collectionData(productsCollection, { idField: 'id' }) as Observable<Product[]>)
         : of([]);
 
       return products$.pipe(
@@ -81,26 +82,58 @@ export class ProductService {
     },
   });
 
+  raceProductsResource = rxResource<Product[], { search: string }>({
+    stream: () => {
+      const productsCollection = collection(this.firestore, 'foods');
+
+      const q = query(productsCollection, where('type', '==', 'race'));
+
+      const products$ = collectionData(q, { idField: 'id' }) as Observable<Product[]>;
+
+      return products$.pipe(
+        map((products) =>
+          products.map((product) => ({
+            ...product,
+            nutritionPerServing: { ...EMPTY_NUTRITION, ...product.nutritionPerServing },
+          })),
+        ),
+      );
+    },
+  });
+
+  products = linkedSignal<Product[] | undefined, Product[]>({
+    source: this.filteredProductsResource.value,
+    computation: (products, previousValue) => [
+      ...new Map(
+        [...(products ?? []), ...(previousValue?.value ?? [])].map((product) => [
+          product.id,
+          product,
+        ]),
+      ).values(),
+    ],
+  });
+
   readonly allProducts = computed<ReadonlyArray<Product>>(() => {
     const favoritesIds = this.favoritesResource.value()?.map((fav) => fav.id);
-    const withoutDuplicateProducts = this.productsResource
-      .value()
-      ?.filter((product) => !favoritesIds?.includes(product.id));
+    const withoutDuplicateProducts = this.products().filter(
+      (product) => !favoritesIds?.includes(product.id),
+    );
     return [...(withoutDuplicateProducts ?? []), ...(this.favoritesResource.value() ?? [])].sort(
       (a, b) => a.name.localeCompare(b.name),
     );
   });
+
+  readonly raceProducts = computed(() => this.raceProductsResource.value() ?? []);
+
   readonly dailyProducts = computed<ReadonlyArray<Product>>(() =>
     this.allProducts().filter((product) => product.type === 'daily' || product.type === 'both'),
   );
-  readonly raceProducts = computed<ReadonlyArray<Product>>(() =>
-    this.allProducts().filter((product) => product.type === 'race' || product.type === 'both'),
-  );
 
   async setProducts(products: ReadonlyArray<Product>) {
+    console.log('setProducts', products);
     await Promise.all(
       products.map((product) => {
-        const { id, ...productData } = product;
+        const { id, isFavorite, ...productData } = product;
         const ref = doc(this.firestore, `users/me/favorites/${id}`);
         return setDoc(ref, productData);
       }),

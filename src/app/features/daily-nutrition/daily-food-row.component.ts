@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { Nutrition, Product } from '../../services/product.model';
 import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { NutritionTotalAmountsCardComponent } from '../../shared/ui/nutrition-total-amounts-card.component';
+import { TitleCasePipe } from '@angular/common';
 
 const HOST_BINDINGS = { class: 'block min-w-0' };
 
 @Component({
   selector: 'app-daily-food-row',
-  imports: [NutritionValuesComponent, NutritionTotalAmountsCardComponent],
+  imports: [NutritionValuesComponent, NutritionTotalAmountsCardComponent, TitleCasePipe],
   host: HOST_BINDINGS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -39,7 +40,7 @@ const HOST_BINDINGS = { class: 'block min-w-0' };
         </button>
 
         <div class="min-w-0">
-          <strong class="block text-base font-black">{{ product().name }}</strong>
+          <strong class="block text-base font-black">{{ product().name | titlecase }}</strong>
           <span class="text-xs font-extrabold tracking-wide text-emerald-700 uppercase">
             {{ product().kind }}
           </span>
