@@ -86,7 +86,7 @@ export class ProductService {
     stream: () => {
       const productsCollection = collection(this.firestore, 'foods');
 
-      const q = query(productsCollection, where('type', '==', 'race'));
+      const q = query(productsCollection, where('type', 'in', ['race', 'both']));
 
       const products$ = collectionData(q, { idField: 'id' }) as Observable<Product[]>;
 
@@ -94,7 +94,9 @@ export class ProductService {
         map((products) =>
           products.map((product) => ({
             ...product,
-            nutritionPerServing: { ...EMPTY_NUTRITION, ...product.nutritionPerServing },
+            nutritionPerServing: product.nutritionPerServing
+              ? { ...EMPTY_NUTRITION, ...product.nutritionPerServing }
+              : undefined,
           })),
         ),
       );

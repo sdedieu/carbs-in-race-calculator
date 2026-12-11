@@ -39,8 +39,8 @@
 ## Custom food
 
 1. In "Build your day", the user clicks **"New food"**. An inline panel opens above the food list.
-2. The user enters a **name** and per-100 g values: **Calories (kcal), Protein (g), Sugar (g), Fat (g)** (required) and **Carbohydrates (g), Fiber (g), Sodium (g), Salt (g), Potassium (g)**, (optional, default 0).
-3. **"Save food"** is disabled while the name is blank or a required value is empty. Values are clamped 0–1000 (kcal) / 0–100 (g).
+2. The user enters a **name** and per-100 g values: **Calories (kcal), Protein (g), Sugar (g), Fat (g)** (required) and **Carbohydrates (g), Fiber (g), Sodium (mg), Salt (g), Potassium (mg)**, (optional, default 0).
+3. **"Save food"** is disabled while the name is blank or a required value is empty. Values are clamped 0–1000 (kcal) / 0–100 (g) / 0–100000 (mg). Sodium and potassium are in mg, like the existing `Nutrition` data (e.g. 300 mg for Baouw electrolytes); salt stays in g.
 4. On save, the panel closes and the food is written to `foods`. It is found by searching its name, with a "Custom" badge, quantity 0 g.
 5. **"Cancel"** closes the panel without saving.
 
@@ -154,7 +154,7 @@ Owns the recipe being built (component-scoped, discarded when the panel closes).
 
 ## UI components (`features/daily-nutrition/`)
 
-- **`CustomFoodFormComponent`** (new, `custom-food-form.component.ts`, `<app-custom-food-form>`): presentational, local form state (UI-only signals). Name input "Food name" + `NumberFieldComponent` ×9 labelled "Calories (kcal)", "Protein (g)", "Sugar (g)", "Fat (g)", "Carbohydrates (g)", "Fiber (g)", "Sodium (g)", "Salt (g)", "Potassium (g)". Outputs: `save: CustomFoodDraft`, `cancel: void`. `data-test="custom-food-form"`.
+- **`CustomFoodFormComponent`** (new, `custom-food-form.component.ts`, `<app-custom-food-form>`): presentational, local form state (UI-only signals). Name input "Food name" + `NumberFieldComponent` ×9 labelled "Calories (kcal)", "Protein (g)", "Sugar (g)", "Fat (g)", "Carbohydrates (g)", "Fiber (g)", "Sodium (mg)", "Salt (g)", "Potassium (mg)". Outputs: `save: CustomFoodDraft`, `cancel: void`. `data-test="custom-food-form"`.
 - **`RecipeFormComponent`** (new, `recipe-form.component.ts`, `<app-recipe-form>`): provides `RecipeDraftState`. Outputs: `save: RecipeDraft`, `cancel: void`. Renders "Recipe name", "Search ingredient", candidate list ("Add <name>"), ingredient rows, preview (`<app-nutrition-values>` per 100 g + "Total <n> g"), "Save recipe", "Cancel". `data-test="recipe-form"`.
 - **`DailyNutritionCalculatorComponent`** (modified): "New food" / "New recipe" buttons; UI-only `openPanel` signal `'none' | 'food' | 'recipe'`; on `save` awaits `state.createCustomFood/createRecipe` then closes the panel; passes `(deleteClicked)` from rows to `state.deleteFood`.
 - **`DailyFoodRowComponent`** (modified): new output `deleteClicked: void`; "Custom" / "Recipe" badge from `product.origin`; for recipes, the ingredient summary; "Delete <name>" button only for `custom` / `recipe`.

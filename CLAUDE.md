@@ -103,6 +103,7 @@ type ProductQuantities = Partial<Record<ProductId, number>>;  // servings (race)
 ```
 
 🚧 WIP types for custom foods/recipes: `CustomFoodDraft`, `RecipeDraft`, `RecipeDraftIngredient`, `NewProduct`; `ProductKind` also has `custom` and `recipe`.
+Units: calories in kcal; carbs, sugar, fiber, fat, protein, salt in g; sodium, potassium, magnesium, calcium, caffeine in mg.
 Always spread `EMPTY_NUTRITION` when building a `Nutrition` (Ciqual foods only fill the first 6 fields).
 
 ## Firestore
@@ -113,7 +114,7 @@ Always spread `EMPTY_NUTRITION` when building a `Nutrition` (Ciqual foods only f
 
 ## ProductService (key API)
 
-- `raceProductsResource` → `foods where type == 'race'` (only `'race'`, not `'both'`), → `raceProducts()`.
+- `raceProductsResource` → `foods where type in ['race', 'both']`, → `raceProducts()`.
 - `search` signal → `debounced(search, 300)` → `searchLowerCase`; `filteredProductsResource` loads `foods` when search is non-empty.
   Known quirk: the `orderBy/startAt/endAt` query `q` is built but unused, so the whole `foods` collection is fetched and filtered client-side (`DailyNutritionState.filteredProducts`, `name.includes(search)`).
 - `products` (linkedSignal) accumulates every search result seen; `allProducts` = products + favorites (favorites win, sorted by name); `dailyProducts` = `type daily|both`.
