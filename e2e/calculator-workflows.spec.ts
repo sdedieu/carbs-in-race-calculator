@@ -33,3 +33,25 @@ test('a user can configure both calculators without losing their settings', asyn
   await expect(page.getByLabel('BMR (kcal)', { exact: true })).toHaveValue('3000');
   await expect(page.getByLabel('Body mass (kg)', { exact: true })).toHaveValue('80');
 });
+
+// Playwright has no test.todo: planned journeys are test.fixme (skipped, body kept as steps).
+test.fixme('existing journeys run on seeded emulator data', async () => {
+  // Arrange: `resetFirestore()`, `seedFoods(FIXTURE_FOODS)`, goto "/".
+  // Assert: the two current tests pass unchanged.
+});
+
+test.fixme('a user creates a custom food and tracks it', async () => {
+  // Act: "Everyday nutrition" → "New food" → fill → "Save food" → search "granola" → 100 g.
+  // Assert: "450 kcal" visible in the calorie status; reload + search "granola" still finds it (persisted in emulator).
+});
+
+test.fixme('a user creates a recipe from two foods and tracks it', async () => {
+  // Act: "New recipe" → "Porridge" → add Rolled oats 100 g + Banana 100 g → "Save recipe" → search "porridge" → 200 g.
+  // Assert: calorie status shows the sum of both foods' kcal.
+});
+
+test.fixme('a user deletes a custom food', async () => {
+  // Arrange: seeded custom food "Homemade granola".
+  // Act: search "granola" → "Delete Homemade granola"; reload; search "granola".
+  // Assert: no result.
+});

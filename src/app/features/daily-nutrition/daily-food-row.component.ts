@@ -82,6 +82,8 @@ export class DailyFoodRowComponent {
   readonly total = input.required<Nutrition>();
   readonly quantityChange = output<string>();
   readonly favoriteClicked = output<void>();
+  /** @deprecated 🚧 work in progress */
+  readonly deleteClicked = output<void>();
 
   protected emitFavoriteClicked() {
     this.favoriteClicked.emit();

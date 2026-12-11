@@ -112,4 +112,25 @@ describe('DailyNutritionState', () => {
       false,
     );
   });
+
+  it.todo('creates a custom food that can be found by search', () => {
+    // Act: `createCustomFood({ name: 'Homemade granola', ... })`; `setSearchTerm('granola')`.
+    // Assert: `filteredProducts()` contains "Homemade granola" with `origin 'custom'`.
+  });
+
+  it.todo('creates a recipe whose nutrition counts in daily totals', () => {
+    // Act: `createRecipe({ name: 'Porridge', ingredients: [oats 100 g, banana 100 g] })`, find it, `setQuantity(id, 200)`.
+    // Assert: `totals().calories` = oats kcal + banana kcal (per 100 g each).
+  });
+
+  it.todo('deleting a custom food removes it and resets its quantity', () => {
+    // Arrange: custom food with 150 g.
+    // Act: `deleteFood(id)`.
+    // Assert: not in `products()`; `totals().calories` = 0.
+  });
+
+  it.todo('refuses to delete a catalog food', () => {
+    // Act: `deleteFood('banana')`.
+    // Assert: rejects; banana still listed.
+  });
 });

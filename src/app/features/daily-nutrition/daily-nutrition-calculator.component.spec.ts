@@ -101,4 +101,25 @@ describe('Daily nutrition calculator', () => {
     fixture.detectChanges();
     expect(favoriteBanana.getAttribute('aria-pressed')).toBe('false');
   });
+
+  it.todo('creates a custom food and tracks it in the day', () => {
+    // Act: click "New food"; fill "Homemade granola", 450 kcal, 10 / 20 / 15 g; "Save food"; search "granola"; "Homemade granola amount in grams" = 100.
+    // Assert: form closed; calorie status contains "450 kcal".
+  });
+
+  it.todo('creates a recipe and tracks it in the day', () => {
+    // Act: click "New recipe"; name "Porridge"; add Rolled oats 100 g and Banana 100 g; "Save recipe"; search "porridge"; "Porridge amount in grams" = 200.
+    // Assert: calorie status contains oats kcal + banana kcal.
+  });
+
+  it.todo('cancel closes the panel without creating anything', () => {
+    // Act: "New food" → name "Homemade granola" → "Cancel"; search "granola".
+    // Assert: no `custom-food-form`; no "Homemade granola" row.
+  });
+
+  it.todo('deletes a custom food from its row', () => {
+    // Arrange: create "Homemade granola", search it.
+    // Act: click "Delete Homemade granola".
+    // Assert: row gone.
+  });
 });

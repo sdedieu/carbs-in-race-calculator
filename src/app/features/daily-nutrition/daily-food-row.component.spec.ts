@@ -105,4 +105,14 @@ describe('DailyFoodRowComponent', () => {
 
     expect(favoriteButton.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it.todo('shows a recipe badge and ingredient summary', () => {
+    // Arrange: recipe product with oats 80 g and banana 120 g.
+    // Assert: text contains "Recipe" and "Rolled oats 80 g · Banana 120 g".
+  });
+
+  it.todo('emits delete for custom foods and recipes only', () => {
+    // Arrange: custom product "Homemade granola" → click "Delete Homemade granola" → `deleteClicked` emitted.
+    // Arrange: catalog product Banana → no "Delete Banana" button.
+  });
 });

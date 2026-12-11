@@ -67,7 +67,9 @@ export type ProductKind =
   | 'solid'
   | 'sugar'
   | 'vegetable'
-  | 'fish';
+  | 'fish'
+  | 'custom'
+  | 'recipe';
 
 export interface Nutrition {
   readonly calories: number;
@@ -100,6 +102,48 @@ export interface Product {
   readonly sourceUrl?: string;
   readonly nutritionPerServing?: Nutrition;
   readonly nutritionPer100g?: Nutrition;
+  /** 🚧 work in progress: absent = 'catalog' */
+  readonly origin?: ProductOrigin;
+  /** 🚧 work in progress: recipes only */
+  readonly ingredients?: ReadonlyArray<RecipeIngredient>;
+  /** 🚧 work in progress: recipes only, Σ ingredient grams */
+  readonly totalGrams?: number;
 }
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;
+
+/** @deprecated 🚧 work in progress */
+export type ProductOrigin = 'catalog' | 'custom' | 'recipe';
+
+/** @deprecated 🚧 work in progress */
+export interface RecipeIngredient {
+  readonly productId: ProductId;
+  readonly name: string;
+  readonly grams: number;
+  readonly nutritionPer100g: Nutrition;
+}
+
+/** @deprecated 🚧 work in progress */
+export type CustomFoodNutrition = Pick<Nutrition, 'calories' | 'protein' | 'sugar' | 'fat'> &
+  Partial<Pick<Nutrition, 'carbs' | 'fiber' | 'sodium' | 'salt' | 'potassium'>>;
+
+/** @deprecated 🚧 work in progress */
+export interface CustomFoodDraft {
+  readonly name: string;
+  readonly nutritionPer100g: CustomFoodNutrition;
+}
+
+/** @deprecated 🚧 work in progress */
+export interface RecipeDraftIngredient {
+  readonly product: Product;
+  readonly grams: number;
+}
+
+/** @deprecated 🚧 work in progress */
+export interface RecipeDraft {
+  readonly name: string;
+  readonly ingredients: ReadonlyArray<RecipeDraftIngredient>;
+}
+
+/** @deprecated 🚧 work in progress */
+export type NewProduct = Omit<Product, 'id' | 'isFavorite'>;

@@ -1,10 +1,12 @@
 import { computed, inject, Service, signal } from '@angular/core';
 import {
+  CustomFoodDraft,
   Nutrition,
   NutritionType,
   Product,
   ProductId,
   ProductQuantities,
+  RecipeDraft,
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
 
@@ -156,6 +158,21 @@ export class DailyNutritionState {
     await (product.isFavorite
       ? this.productService.removeAsFavorite(product)
       : this.productService.addAsFavorite(product));
+  }
+
+  /** @deprecated 🚧 work in progress */
+  async createCustomFood(draft: CustomFoodDraft): Promise<void> {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  async createRecipe(draft: RecipeDraft): Promise<void> {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  async deleteFood(productId: ProductId): Promise<void> {
+    throw new Error('🚧 work in progress');
   }
 
   private addNutrition(left: Nutrition, right: Nutrition): Nutrition {

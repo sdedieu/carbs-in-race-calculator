@@ -1,8 +1,14 @@
 import { computed, debounced, linkedSignal, Provider, signal } from '@angular/core';
-import { Nutrition, Product, ProductQuantities } from '../services/product.model';
+import {
+  NewProduct,
+  Nutrition,
+  Product,
+  ProductId,
+  ProductQuantities,
+} from '../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../services/product.service';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { of } from 'rxjs';
+import { Observable, of } from 'rxjs';
 
 export const TEST_PRODUCTS: ReadonlyArray<Product> = [
   {
@@ -176,6 +182,21 @@ export class ProductServiceStub {
 
   async removeAsFavorite(product: Product): Promise<void> {
     this.setFavorite(product.id, false);
+  }
+
+  /** @deprecated 🚧 work in progress */
+  createFood(product: NewProduct): Promise<ProductId> {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  deleteFood(product: Product): Promise<void> {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  searchFoods(search: string): Observable<ReadonlyArray<Product>> {
+    throw new Error('🚧 work in progress');
   }
 
   private normalizeAmount(amount: number): number {

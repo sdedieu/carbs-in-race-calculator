@@ -175,6 +175,28 @@ describe('ProductService', () => {
       path: 'users/me/favorites/banana',
     });
   });
+
+  it.todo('searches daily foods by name for recipe ingredients', () => {
+    // Arrange: `collectionData` on `foods` emits Banana (`both`), Rolled oats (`daily`), Maurten Gel 160 (`race`).
+    // Act: subscribe to `searchFoods('an')`, then `searchFoods('  ')`.
+    // Assert: first emits only Banana (race product excluded, case-insensitive match); blank search emits `[]` without querying.
+  });
+
+  it.todo('creates a food in the foods collection', () => {
+    // Act: `createFood(newProduct)`.
+    // Assert: `addDoc` called with the `foods` collection and `newProduct`; resolves the generated id.
+  });
+
+  it.todo('deletes a food and its favorite copy', () => {
+    // Act: `deleteFood(product)`.
+    // Assert: `deleteDoc` called for `foods/{id}` and `users/me/favorites/{id}`.
+  });
+
+  it.todo('removes a deleted food from the accumulated products', () => {
+    // Arrange: `products` contains the food from a previous search.
+    // Act: `deleteFood(product)`.
+    // Assert: `allProducts()` no longer contains it.
+  });
 });
 
 function findProduct(products: ReadonlyArray<Product>, id: Product['id']): Product {
