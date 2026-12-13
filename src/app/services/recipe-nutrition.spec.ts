@@ -1,14 +1,48 @@
+import { TestBed } from '@angular/core/testing';
+import { provideProductServiceStub, TEST_PRODUCTS } from '../testing/product-service.stub';
+import { Product } from './product.model';
+import { ProductService } from './product.service';
+import { recipeNutritionPer100g, recipeTotalGrams } from './recipe-nutrition';
+
 describe('recipe-nutrition', () => {
-  it.todo('computes per-100g nutrition from ingredient grams', () => {
-    // Arrange: draft with Rolled oats 100 g and Banana 100 g (stub catalog values).
-    // Act: `recipeNutritionPer100g(draft, calculateNutritionForGrams)`.
-    // Assert: calories = (oats kcal per 100 g + banana kcal per 100 g) / 2.
+  const product = (id: string): Product => TEST_PRODUCTS.find((item) => item.id === id)!;
+
+  const nutritionForGrams = () => {
+    TestBed.configureTestingModule({ providers: [provideProductServiceStub()] });
+    const service = TestBed.inject(ProductService);
+    return (item: Product, grams: number) => service.calculateNutritionForGrams(item, grams);
+  };
+
+  it('computes per-100g nutrition from ingredient grams', () => {
+    const oats = product('rolled-oats');
+    const banana = product('banana');
+    const draft = {
+      name: 'Porridge',
+      ingredients: [
+        { product: oats, grams: 100 },
+        { product: banana, grams: 100 },
+      ],
+    };
+
+    const nutrition = recipeNutritionPer100g(draft, nutritionForGrams());
+
+    expect(nutrition.calories).toBeCloseTo(
+      (oats.nutritionPer100g!.calories + banana.nutritionPer100g!.calories) / 2,
+    );
   });
 
-  it.todo('sums ingredient grams as the recipe total weight', () => {
-    // Arrange: oats 80 g, banana 120 g.
-    // Act: `recipeTotalGrams(draft)`.
-    // Assert: 200.
+  it('sums ingredient grams as the recipe total weight', () => {
+    const draft = {
+      name: 'Porridge',
+      ingredients: [
+        { product: product('rolled-oats'), grams: 80 },
+        { product: product('banana'), grams: 120 },
+      ],
+    };
+
+    const totalGrams = recipeTotalGrams(draft);
+
+    expect(totalGrams).toBe(200);
   });
 
   it.todo('returns empty nutrition when total weight is 0', () => {
