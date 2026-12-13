@@ -38,7 +38,7 @@ Switching tabs keeps settings (covered by e2e test).
 ## Commands
 
 ```bash
-cp src/environments/environment.development.example.ts src/environments/environment.development.ts  # once, then fill real values (Firebase console)
+# src/environments/environment.development.ts is local only: create it once with the real firebaseConfig (Firebase console), same shape as environment.ts
 npm start                         # ng serve → http://localhost:4200 (development config)
 npm run build                     # production build → dist/carbs-in-race-calculator/browser
 npm test -- --watch=false         # Vitest unit tests, single run
@@ -58,7 +58,6 @@ src/
 ├── main.ts, index.html, styles.css
 ├── environments/
 │   ├── environment.ts                          # firebaseConfig placeholders (<API_KEY>…), committed
-│   ├── environment.development.example.ts      # template for the local dev config, committed
 │   ├── environment.development.ts              # real dev firebaseConfig, LOCAL ONLY (gitignored, never commit)
 │   └── environment.e2e.ts                      # 🚧 demo project + Firestore emulator (design 001)
 └── app/
