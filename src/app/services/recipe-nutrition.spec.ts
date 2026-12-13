@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideProductServiceStub, TEST_PRODUCTS } from '../testing/product-service.stub';
 import { Product } from './product.model';
-import { ProductService } from './product.service';
-import { recipeNutritionPer100g, recipeTotalGrams } from './recipe-nutrition';
+import { EMPTY_NUTRITION, ProductService } from './product.service';
+import { recipeNutritionPer100g, recipeTotalGrams, toRecipeProduct } from './recipe-nutrition';
 
 describe('recipe-nutrition', () => {
   const product = (id: string): Product => TEST_PRODUCTS.find((item) => item.id === id)!;
@@ -45,15 +45,51 @@ describe('recipe-nutrition', () => {
     expect(totalGrams).toBe(200);
   });
 
-  it.todo('returns empty nutrition when total weight is 0', () => {
-    // Arrange: one ingredient at 0 g.
-    // Assert: `recipeNutritionPer100g` equals `EMPTY_NUTRITION`.
+  it('returns empty nutrition when total weight is 0', () => {
+    const draft = {
+      name: 'Porridge',
+      ingredients: [{ product: product('banana'), grams: 0 }],
+    };
+
+    expect(recipeNutritionPer100g(draft, nutritionForGrams())).toEqual(EMPTY_NUTRITION);
   });
 
-  it.todo('builds a recipe product with ingredient snapshots', () => {
-    // Arrange: name "  Porridge ", oats 80 g, banana 120 g, rice 0 g.
-    // Act: `toRecipeProduct(draft, calculateNutritionForGrams)`.
-    // Assert: name "Porridge", `type 'daily'`, `kind 'recipe'`, `origin 'recipe'`, two ingredients `{ productId, name, grams, nutritionPer100g }` (rice dropped), `totalGrams` 200, `nutritionPer100g` filled.
+  it('builds a recipe product with ingredient snapshots', () => {
+    const oats = product('rolled-oats');
+    const banana = product('banana');
+    const draft = {
+      name: '  Porridge ',
+      ingredients: [
+        { product: oats, grams: 80 },
+        { product: banana, grams: 120 },
+        { product: product('olive-oil'), grams: 0 },
+      ],
+    };
+
+    const recipe = toRecipeProduct(draft, nutritionForGrams());
+
+    expect(recipe).toMatchObject({
+      name: 'Porridge',
+      type: 'daily',
+      kind: 'recipe',
+      origin: 'recipe',
+      totalGrams: 200,
+    });
+    expect(recipe.ingredients).toEqual([
+      {
+        productId: 'rolled-oats',
+        name: 'Rolled oats',
+        grams: 80,
+        nutritionPer100g: oats.nutritionPer100g,
+      },
+      {
+        productId: 'banana',
+        name: 'Banana',
+        grams: 120,
+        nutritionPer100g: banana.nutritionPer100g,
+      },
+    ]);
+    expect(recipe.nutritionPer100g?.calories).toBeCloseTo((80 * 389 + 120 * 89) / 200);
   });
 
   it.todo('accepts a recipe as an ingredient', () => {

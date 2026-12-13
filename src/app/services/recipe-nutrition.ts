@@ -1,4 +1,11 @@
-import { CustomFoodDraft, NewProduct, Nutrition, Product, RecipeDraft } from './product.model';
+import {
+  CustomFoodDraft,
+  NewProduct,
+  Nutrition,
+  Product,
+  RecipeDraft,
+  RecipeIngredient,
+} from './product.model';
 import { EMPTY_NUTRITION } from './product.service';
 
 export type NutritionForGrams = (product: Product, grams: number) => Nutrition;
@@ -57,12 +64,36 @@ export function recipeNutritionPer100g(
   };
 }
 
-/** @deprecated 🚧 work in progress */
+/** Snapshots the ingredients eaten (grams > 0) and the recipe values at save time. */
 export function toRecipeProduct(
   draft: RecipeDraft,
   nutritionForGrams: NutritionForGrams,
 ): NewProduct {
-  throw new Error('🚧 work in progress');
+  const { ingredients, totalGrams } = draft.ingredients.reduce(
+    (recipe, { product, grams }) => {
+      if (grams > 0) {
+        recipe.ingredients.push({
+          productId: product.id,
+          name: product.name,
+          grams,
+          nutritionPer100g: nutritionForGrams(product, 100),
+        });
+        recipe.totalGrams += grams;
+      }
+      return recipe;
+    },
+    { ingredients: [] as RecipeIngredient[], totalGrams: 0 },
+  );
+
+  return {
+    name: draft.name.trim(),
+    type: 'daily',
+    kind: 'recipe',
+    origin: 'recipe',
+    ingredients,
+    totalGrams,
+    nutritionPer100g: recipeNutritionPer100g(draft, nutritionForGrams),
+  };
 }
 
 /** @deprecated 🚧 work in progress */
