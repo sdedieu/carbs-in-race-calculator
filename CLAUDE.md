@@ -38,6 +38,7 @@ Switching tabs keeps settings (covered by e2e test).
 ## Commands
 
 ```bash
+cp src/environments/environment.development.example.ts src/environments/environment.development.ts  # once, then fill real values (Firebase console)
 npm start                         # ng serve → http://localhost:4200 (development config)
 npm run build                     # production build → dist/carbs-in-race-calculator/browser
 npm test -- --watch=false         # Vitest unit tests, single run
@@ -55,7 +56,11 @@ Ignore `dist/`, `playwright-report/`, `node_modules/`, `package-lock.json` and t
 ```text
 src/
 ├── main.ts, index.html, styles.css
-├── environments/environment(.development).ts   # firebaseConfig (public web config, project "carbs-in-race-calculator")
+├── environments/
+│   ├── environment.ts                          # firebaseConfig placeholders (<API_KEY>…), committed
+│   ├── environment.development.example.ts      # template for the local dev config, committed
+│   ├── environment.development.ts              # real dev firebaseConfig, LOCAL ONLY (gitignored, never commit)
+│   └── environment.e2e.ts                      # 🚧 demo project + Firestore emulator (design 001)
 └── app/
     ├── app.ts                 # root shell: header + tab switch (race | daily)
     ├── app.config.ts          # providers: router, Firebase app, Firestore
@@ -107,6 +112,9 @@ Units: calories in kcal; carbs, sugar, fiber, fat, protein, salt in g; sodium, p
 Always spread `EMPTY_NUTRITION` when building a `Nutrition` (Ciqual foods only fill the first 6 fields).
 
 ## Firestore
+
+Firebase config values are never committed: they were purged from the git history (2026-12-13).
+`environment.ts` keeps placeholders, so a production build needs real values put in locally before `firebase deploy`.
 
 - `foods/{id}` — catalog. Race products have `type: 'race'`; Ciqual foods have `type: 'daily'` (current `extract.js` `inferType` returns `'both'`: check before regenerating). Seeding from `ciqual-food.data.ts` is done manually (no script in repo).
 - `users/me/favorites/{id}` — favorite foods (product data without `id`/`isFavorite`). `me` is hardcoded: single user, no Auth.

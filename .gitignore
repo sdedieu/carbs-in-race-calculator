@@ -44,3 +44,6 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Local Firebase config with real values (copy environment.development.example.ts), never commit
+/src/environments/environment.development.ts
