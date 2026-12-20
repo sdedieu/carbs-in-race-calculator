@@ -1,6 +1,6 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { Nutrition, Product, ProductQuantities } from './product.model';
-import { EMPTY, map, Observable, of, tap } from 'rxjs';
+import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
   collection,
@@ -8,9 +8,6 @@ import {
   setDoc,
   doc,
   query,
-  startAt,
-  endAt,
-  orderBy,
   deleteDoc,
   where,
 } from '@angular/fire/firestore';
@@ -63,13 +60,6 @@ export class ProductService {
     stream: ({ params: { search } }) => {
       const productsCollection = collection(this.firestore, 'foods');
 
-      const q = query(
-        productsCollection,
-        orderBy('name'),
-        startAt(search),
-        endAt(search + '\uf8ff'),
-      );
-
       const products$ = search
         ? (collectionData(productsCollection, { idField: 'id' }) as Observable<Product[]>)
         : of([]);
@@ -86,7 +76,7 @@ export class ProductService {
     stream: () => {
       const productsCollection = collection(this.firestore, 'foods');
 
-      const q = query(productsCollection, where('type', '==', 'race'));
+      const q = query(productsCollection, where('type', 'in', ['race', 'both']));
 
       const products$ = collectionData(q, { idField: 'id' }) as Observable<Product[]>;
 
@@ -94,7 +84,9 @@ export class ProductService {
         map((products) =>
           products.map((product) => ({
             ...product,
-            nutritionPerServing: { ...EMPTY_NUTRITION, ...product.nutritionPerServing },
+            nutritionPerServing: product.nutritionPerServing
+              ? { ...EMPTY_NUTRITION, ...product.nutritionPerServing }
+              : undefined,
           })),
         ),
       );

@@ -81,6 +81,18 @@ npm run test:e2e
 
 The browser installation is only required once per Playwright version.
 
+## Quality: CI and automated review
+
+- **CI** (`.github/workflows/ci.yml`), on every pull request and push to `main`: `npm run lint`
+  (ESLint with angular-eslint, then Prettier check), `npm run build` and `npm test -- --watch=false`.
+- **Automated review** (`.github/workflows/claude-review.yml`), on every non-draft pull request:
+  Claude Code runs five review subagents defined in `.claude/agents/` (`angular-expert`,
+  `spec-expert`, `security-expert`, `accessibility-expert`, `legal-expert`) and posts inline
+  comments plus one summary comment. It needs a `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`)
+  or `ANTHROPIC_API_KEY` repository secret, and the Claude GitHub App installed on the repository.
+- `.npmrc` sets `legacy-peer-deps=true` because `@angular/fire` 20 declares peer dependencies on
+  Angular 20; `npm ci` fails without it.
+
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
