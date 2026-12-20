@@ -10,12 +10,21 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4200',
     trace: 'on-first-retry',
   },
-  webServer: {
-    command: 'npm start -- --host 127.0.0.1 --port 4200',
-    url: 'http://127.0.0.1:4200',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'npm start -- --host 127.0.0.1 --port 4200',
+      url: 'http://127.0.0.1:4200',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 120_000,
+    },
+    {
+      // Data comes from Firestore: e2e tests seed the local emulator themselves.
+      command: 'npx firebase emulators:start --only firestore --project demo-carbs-e2e',
+      url: 'http://127.0.0.1:8080',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 120_000,
+    },
+  ],
   projects: [
     {
       name: 'chromium',
