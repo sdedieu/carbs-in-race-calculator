@@ -13,6 +13,7 @@ const firestoreMock = vi.hoisted(() => ({
   query: vi.fn(),
   setDoc: vi.fn(),
   startAt: vi.fn(),
+  where: vi.fn(),
 }));
 
 vi.mock('@angular/fire/firestore', () => ({
@@ -26,6 +27,7 @@ vi.mock('@angular/fire/firestore', () => ({
   query: firestoreMock.query,
   setDoc: firestoreMock.setDoc,
   startAt: firestoreMock.startAt,
+  where: firestoreMock.where,
 }));
 
 import { Firestore } from '@angular/fire/firestore';
@@ -40,7 +42,13 @@ describe('ProductService', () => {
     firestore = {};
     firestoreMock.collection.mockImplementation((_firestore: object, path: string) => ({ path }));
     firestoreMock.collectionData.mockImplementation((reference: { path: string }) =>
-      of(reference.path === 'users/me/favorites' ? TEST_PRODUCTS : []),
+      of(
+        reference.path === 'users/me/favorites'
+          ? TEST_PRODUCTS
+          : reference.path === 'foods'
+            ? TEST_PRODUCTS.filter((product) => product.type === 'race' || product.type === 'both')
+            : [],
+      ),
     );
     firestoreMock.doc.mockImplementation((_firestore: object, path: string) => ({ path }));
     firestoreMock.deleteDoc.mockResolvedValue(undefined);
@@ -62,19 +70,20 @@ describe('ProductService', () => {
       TEST_PRODUCTS.map((product) => ({ ...product, isFavorite: true })),
     );
     expect(service.dailyProducts()).toHaveLength(3);
+    expect(firestoreMock.where).toHaveBeenCalledWith('type', 'in', ['race', 'both']);
     expect(service.raceProducts()).toHaveLength(3);
     expect(service.dailyProducts().every((product) => product.type !== 'race')).toBe(true);
     expect(service.raceProducts().every((product) => product.type !== 'daily')).toBe(true);
   });
 
-  it('should expose banana as the same both-use product in both filters', () => {
+  it('should expose both-use banana in daily and race products', () => {
     const allBanana = findProduct(service.allProducts(), 'banana');
     const dailyBanana = findProduct(service.dailyProducts(), 'banana');
     const raceBanana = findProduct(service.raceProducts(), 'banana');
 
     expect(allBanana.type).toBe('both');
     expect(dailyBanana).toBe(allBanana);
-    expect(raceBanana).toBe(allBanana);
+    expect(raceBanana.type).toBe('both');
   });
 
   it('should preserve Maurten race-serving nutrition totals', () => {
@@ -141,7 +150,7 @@ describe('ProductService', () => {
 
   it('should persist favorite products without their document ids', async () => {
     const gel = findProduct(TEST_PRODUCTS, 'maurten-gel-160');
-    const { id: _id, ...gelData } = gel;
+    const { id: _id, isFavorite: _isFavorite, ...gelData } = gel;
 
     await service.setProducts([gel]);
 
