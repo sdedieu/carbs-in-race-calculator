@@ -1,0 +1,65 @@
+name: Claude code review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Expert review
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # Set ONE of these two secrets (Settings > Secrets and variables > Actions).
+          # CLAUDE_CODE_OAUTH_TOKEN: run `claude setup-token` (Claude Pro/Max subscription).
+          # ANTHROPIC_API_KEY: an API key from console.anthropic.com.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            BASE: origin/${{ github.event.pull_request.base.ref }}
+
+            You orchestrate an expert code review of this pull request. The PR branch is checked out
+            in the working directory. Read CLAUDE.md (if present) first for project context.
+
+            1. Run `git diff BASE...HEAD --stat` and `gh pr view` to understand the change.
+               Skip generated or huge files: package-lock.json, src/app/services/ciqual-food.data.ts,
+               scripts/ciqual.json.
+            2. Launch these five subagents IN PARALLEL (one message, five Agent calls), giving each
+               the repo, PR number, base ref and the list of changed files:
+               angular-expert, spec-expert, security-expert, accessibility-expert, legal-expert.
+               Each one returns findings; it does not post on GitHub.
+            3. Merge the findings: drop duplicates, drop anything not caused by this PR, drop
+               low-confidence nits. Keep at most 15 findings, most severe first.
+            4. For each finding tied to a changed line, post an inline comment with
+               `mcp__github_inline_comment__create_inline_comment` (confirmed: true). Prefix it with
+               the expert and severity, e.g. "**[security · high]** ...". Include a concrete fix,
+               as a GitHub suggestion block when it is a small edit.
+            5. Post ONE summary comment with
+               `gh pr comment <PR> --edit-last --create-if-none --body "..."` so re-runs update the
+               same comment. Structure: a one-line verdict, then one section per expert
+               (Angular, Spécifications & tests, Sécurité, Accessibilité, Juridique) with its
+               findings or "RAS", then a footer "_Revue automatisée par Claude Code_".
+
+            Write every GitHub comment in French (the owner is French-speaking); keep code,
+            identifiers and suggestions in English. Never push commits, approve or request changes.
+
+          claude_args: |
+            --allowedTools "Agent,Task,Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"

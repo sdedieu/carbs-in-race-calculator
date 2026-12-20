@@ -1,10 +1,6 @@
 {
   "hosting": {
     "public": "dist/carbs-in-race-calculator/browser",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ]
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"]
   }
 }
