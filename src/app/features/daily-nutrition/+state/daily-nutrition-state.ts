@@ -7,6 +7,8 @@ import {
   ProductQuantities,
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { Recipe, RecipeDraft, RecipeIngredient, recipeNutrition } from './recipe.model';
+import { RecipeService } from './recipe.service';
 
 export interface DailyNutritionGoals {
   readonly calorieMinimum: number;
@@ -30,12 +32,14 @@ export interface DailyNutritionStatus {
 @Service()
 export class DailyNutritionState {
   private readonly productService = inject(ProductService);
+  private readonly recipeService = inject(RecipeService);
 
   private readonly calorieTargetSignal = signal(2_100);
   private readonly bodyMassKgSignal = signal(76);
   private readonly quantitiesSignal = signal<ProductQuantities>(
     this.productService.createEmptyQuantities(this.productService.dailyProducts()),
   );
+  private readonly recipePortionsSignal = signal<Readonly<Record<string, number>>>({});
   readonly searchSignal = this.productService.search;
   readonly searchLowerCase = this.productService.searchLowerCase;
   readonly isLoading = computed(
@@ -48,6 +52,16 @@ export class DailyNutritionState {
   readonly filteredProducts = computed(() =>
     this.products().filter((product) =>
       product.name.toLocaleLowerCase().includes(this.searchLowerCase()),
+    ),
+  );
+  readonly recipes = computed<ReadonlyArray<Recipe>>(() =>
+    [...(this.recipeService.recipesResource.value() ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+  );
+  readonly filteredRecipes = computed(() =>
+    this.recipes().filter((recipe) =>
+      recipe.name.toLocaleLowerCase().includes(this.searchLowerCase()),
     ),
   );
   readonly calorieTarget = computed(() => this.calorieTargetSignal());
@@ -77,9 +91,13 @@ export class DailyNutritionState {
   });
 
   readonly totals = computed<Nutrition>(() => {
-    return this.products().reduce(
+    const foods = this.products().reduce(
       (total, product) => this.addNutrition(total, this.selectedNutrition(product)),
       { ...EMPTY_NUTRITION },
+    );
+    return this.recipes().reduce(
+      (total, recipe) => this.addNutrition(total, this.selectedRecipeNutrition(recipe)),
+      foods,
     );
   });
 
@@ -125,6 +143,49 @@ export class DailyNutritionState {
     return this.productService.calculateNutritionForGrams(product, this.quantity(product.id));
   }
 
+  recipePortions(recipeId: string): number {
+    return this.recipePortionsSignal()[recipeId] ?? 0;
+  }
+
+  recipeNutritionPerPortion(recipe: Pick<Recipe, 'ingredients' | 'portions'>): Nutrition {
+    return recipeNutrition(recipe, 1, EMPTY_NUTRITION);
+  }
+
+  selectedRecipeNutrition(recipe: Recipe): Nutrition {
+    return recipeNutrition(recipe, this.recipePortions(recipe.id), EMPTY_NUTRITION);
+  }
+
+  createIngredient(product: Product, grams: number): RecipeIngredient {
+    return {
+      productId: product.id,
+      name: product.name,
+      grams: this.clampNumber(grams, 0, 5000),
+      nutritionPer100g: this.nutritionPer100g(product),
+    };
+  }
+
+  setRecipePortions(recipeId: string, value: string | number): void {
+    const portions = this.clampNumber(value, 0, 100);
+    this.recipePortionsSignal.update((portionsById) => ({ ...portionsById, [recipeId]: portions }));
+  }
+
+  async saveRecipe(draft: RecipeDraft): Promise<void> {
+    const name = draft.name.trim();
+    if (!name) throw new Error('A recipe needs a name');
+    if (!draft.ingredients.length) throw new Error('A recipe needs at least one ingredient');
+
+    await this.recipeService.save({
+      ...draft,
+      name,
+      portions: this.clampNumber(draft.portions, 1, 100),
+    });
+  }
+
+  async deleteRecipe(recipeId: string): Promise<void> {
+    await this.recipeService.delete(recipeId);
+    this.recipePortionsSignal.update(({ [recipeId]: _removed, ...rest }) => rest);
+  }
+
   setCalorieTarget(value: string | number): void {
     this.calorieTargetSignal.set(this.clampNumber(value, 0, 10000));
   }
@@ -148,6 +209,7 @@ export class DailyNutritionState {
 
   resetPlan(): void {
     this.quantitiesSignal.set(this.productService.createEmptyQuantities(this.products()));
+    this.recipePortionsSignal.set({});
   }
 
   async favoriteClicked(productId: string): Promise<void> {

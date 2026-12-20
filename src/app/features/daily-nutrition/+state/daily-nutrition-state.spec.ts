@@ -4,6 +4,7 @@ import {
   ProductServiceStub,
   provideProductServiceStub,
 } from '../../../testing/product-service.stub';
+import { provideRecipeServiceStub } from '../../../testing/recipe-service.stub';
 import { DailyNutritionState } from './daily-nutrition-state';
 
 describe('DailyNutritionState', () => {
@@ -11,7 +12,7 @@ describe('DailyNutritionState', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [DailyNutritionState, provideProductServiceStub()],
+      providers: [DailyNutritionState, provideProductServiceStub(), provideRecipeServiceStub()],
     });
     state = TestBed.inject(DailyNutritionState);
   });

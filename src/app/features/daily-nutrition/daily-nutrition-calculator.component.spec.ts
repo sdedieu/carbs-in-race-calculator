@@ -6,13 +6,14 @@ import {
   setInputValue,
 } from '../../testing/dom-testing';
 import { provideProductServiceStub } from '../../testing/product-service.stub';
+import { provideRecipeServiceStub } from '../../testing/recipe-service.stub';
 import { DailyNutritionCalculatorComponent } from './daily-nutrition-calculator.component';
 
 describe('Daily nutrition calculator', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [DailyNutritionCalculatorComponent],
-      providers: [provideProductServiceStub()],
+      providers: [provideProductServiceStub(), provideRecipeServiceStub()],
     }).compileComponents();
   });
 
