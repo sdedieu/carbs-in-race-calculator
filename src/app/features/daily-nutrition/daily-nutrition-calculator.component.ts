@@ -207,6 +207,12 @@ const HOST_BINDINGS = { class: 'block' };
             Nutrition reference values shown for every food are per 100 g.
           </p>
 
+          <p class="font-bold text-red-700" role="alert">
+            @if (deleteFailed()) {
+              The recipe could not be deleted. Please try again.
+            }
+          </p>
+
           <div class="grid gap-3" role="list" aria-label="Everyday food library">
             @for (row of productRows(); track row.product.id) {
               <app-daily-food-row
@@ -217,6 +223,7 @@ const HOST_BINDINGS = { class: 'block' };
                 [total]="row.total"
                 (quantityChange)="setQuantity(row.product.id, $event)"
                 (favoriteClicked)="favoriteClicked(row.product.id)"
+                (deleteClicked)="deleteRecipe(row.product)"
               />
             }
           </div>
@@ -231,6 +238,7 @@ export class DailyNutritionCalculatorComponent {
   private readonly newRecipeButton = viewChild<ElementRef<HTMLElement>>('newRecipeButton');
 
   protected readonly composingRecipe = signal(false);
+  protected readonly deleteFailed = signal(false);
 
   protected readonly filteredProducts = this.state.filteredProducts;
   protected readonly calorieTarget = this.state.calorieTarget;
@@ -350,13 +358,30 @@ export class DailyNutritionCalculatorComponent {
   protected closeRecipeForm(): void {
     this.state.setSearchTerm('');
     this.composingRecipe.set(false);
-    afterNextRender(() => this.newRecipeButton()?.nativeElement.focus(), {
-      injector: this.injector,
-    });
+    this.focusNewRecipeButton();
+  }
+
+  protected async deleteRecipe(recipe: Product): Promise<void> {
+    if (!confirm(`Delete the recipe "${recipe.name}"? This cannot be undone.`)) return;
+
+    this.deleteFailed.set(false);
+    try {
+      await this.state.deleteRecipe(recipe);
+      // The focused Delete button is gone with its row.
+      this.focusNewRecipeButton();
+    } catch {
+      this.deleteFailed.set(true);
+    }
   }
 
   protected resetPlan(): void {
     this.state.resetPlan();
+  }
+
+  private focusNewRecipeButton(): void {
+    afterNextRender(() => this.newRecipeButton()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   private goalCardClasses(toneClass: string): string {

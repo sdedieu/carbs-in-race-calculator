@@ -229,6 +229,16 @@ export class ProductService {
     return batch.commit();
   }
 
+  /** Removes the recipe from the catalogue and from the favorites. */
+  async deleteRecipe({ id }: Product): Promise<void> {
+    const batch = writeBatch(this.firestore);
+    batch.delete(doc(this.firestore, `foods/${id}`));
+    batch.delete(doc(this.firestore, `users/me/favorites/${id}`));
+    await batch.commit();
+    // `products` keeps every food already searched, so the deleted one must be dropped by hand.
+    this.products.update((products) => products.filter((product) => product.id !== id));
+  }
+
   private calculateRecipeNutritionPer100g(
     ingredients: ReadonlyArray<RecipeIngredientDraft>,
   ): Nutrition {
