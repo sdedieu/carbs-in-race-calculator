@@ -5,6 +5,7 @@ import {
   Product,
   ProductId,
   ProductQuantities,
+  Recipe,
   RecipeIngredient,
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
@@ -23,6 +24,7 @@ export interface DailyNutritionGoals {
 
 export interface RecipeDraft {
   readonly name: string;
+  readonly portions: number;
   readonly ingredients: ReadonlyArray<RecipeIngredient>;
 }
 
@@ -164,42 +166,49 @@ export class DailyNutritionState {
       : this.productService.addAsFavorite(product));
   }
 
-  recipeNutritionPer100g(
-    ingredients: ReadonlyArray<RecipeIngredient>,
+  /** The food a recipe draft makes, with its nutrition taken from the current catalogue. */
+  toRecipe(
+    { name, portions, ingredients }: RecipeDraft,
     catalogue: ReadonlyArray<Product>,
-  ): Nutrition {
-    const totalGrams = this.recipeGrams(ingredients);
-    if (totalGrams === 0) return { ...EMPTY_NUTRITION };
+  ): Recipe {
+    const totalGrams = ingredients.reduce((total, { grams }) => total + grams, 0);
+    const servingGrams = totalGrams / portions;
 
-    return ingredients.reduce(
-      (total, { foodId, name, grams }) => {
-        const food =
-          catalogue.find(({ id }) => id === foodId) ??
-          this.products().find(({ id }) => id === foodId);
-        if (!food) throw new Error(`${name} is no longer in the food catalogue`);
-
-        const gramsPer100g = (grams / totalGrams) * 100;
-        return this.addNutrition(
-          total,
-          this.productService.calculateNutritionForGrams(food, gramsPer100g),
-        );
-      },
-      { ...EMPTY_NUTRITION },
-    );
-  }
-
-  saveRecipe(draft: RecipeDraft, catalogue: ReadonlyArray<Product>): Promise<void> {
-    return this.productService.createRecipe({
-      name: draft.name.trim(),
+    return {
+      name: name.trim(),
       type: 'daily',
       kind: 'recipe',
-      ingredients: draft.ingredients,
-      nutritionPer100g: this.recipeNutritionPer100g(draft.ingredients, catalogue),
-    });
+      ingredients,
+      portions,
+      servingGrams,
+      servingSuggestion: `1 portion = ${Math.round(servingGrams * 10) / 10} g`,
+      nutritionPer100g: ingredients.reduce(
+        (total, ingredient) =>
+          this.addNutrition(
+            total,
+            this.productService.calculateNutritionForGrams(
+              this.findFood(ingredient, catalogue),
+              (ingredient.grams / totalGrams) * 100,
+            ),
+          ),
+        { ...EMPTY_NUTRITION },
+      ),
+    };
   }
 
-  private recipeGrams(ingredients: ReadonlyArray<RecipeIngredient>): number {
-    return ingredients.reduce((total, { grams }) => total + grams, 0);
+  portionNutrition(recipe: Recipe): Nutrition {
+    return this.productService.calculateNutritionForGrams(recipe, recipe.servingGrams ?? 0);
+  }
+
+  saveRecipe(recipe: Recipe): Promise<void> {
+    return this.productService.createRecipe(recipe);
+  }
+
+  /** Falls back on the loaded foods: a favorite may have left the catalogue. */
+  private findFood({ foodId, name }: RecipeIngredient, catalogue: ReadonlyArray<Product>): Product {
+    const food = [...catalogue, ...this.products()].find(({ id }) => id === foodId);
+    if (!food) throw new Error(`${name} is no longer in the food catalogue`);
+    return food;
   }
 
   private addNutrition(left: Nutrition, right: Nutrition): Nutrition {

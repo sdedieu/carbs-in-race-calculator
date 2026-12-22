@@ -109,8 +109,10 @@ export interface Product {
   readonly nutritionPer100g?: Nutrition;
   /** Only on recipes (kind `recipe`), see docs/adr/0001-recipes-are-foods.md. */
   readonly ingredients?: ReadonlyArray<RecipeIngredient>;
+  readonly portions?: number;
 }
 
+/** A food without what the catalogue and the rider add to it. */
 export type Recipe = Omit<Product, 'id' | 'isFavorite'>;
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;

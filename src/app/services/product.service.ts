@@ -133,7 +133,7 @@ export class ProductService {
     );
   }
 
-  calculateNutritionForGrams(product: Product, grams: number): Nutrition {
+  calculateNutritionForGrams(product: Recipe, grams: number): Nutrition {
     const normalizedGrams = this.normalizeAmount(grams);
 
     if (normalizedGrams === 0) {

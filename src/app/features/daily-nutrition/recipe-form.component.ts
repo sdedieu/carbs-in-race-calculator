@@ -15,6 +15,13 @@ import { ProductService } from '../../services/product.service';
 import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { DailyNutritionState } from './+state/daily-nutrition-state';
 
+interface RecipeErrors {
+  readonly portions?: string;
+}
+
+const isBetween = (value: number, minimum: number, maximum: number) =>
+  value >= minimum && value <= maximum;
+
 @Component({
   selector: 'app-recipe-form',
   imports: [NutritionValuesComponent],
@@ -100,17 +107,40 @@ import { DailyNutritionState } from './+state/daily-nutrition-state';
         </ul>
       </fieldset>
 
-      @if (nutritionPer100g(); as nutrition) {
+      <label class="grid w-fit gap-2 text-sm font-bold text-stone-600">
+        <span>Portions</span>
+        <input
+          class="w-28"
+          [class]="inputClasses"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          [value]="portions()"
+          [attr.aria-invalid]="!!shownErrors().portions"
+          aria-describedby="recipe-portions-error"
+          (input)="portions.set(inputOf($event).valueAsNumber)"
+        />
+      </label>
+      @if (shownErrors().portions; as error) {
+        <p id="recipe-portions-error" role="alert" [class]="errorClasses">{{ error }}</p>
+      }
+
+      @if (recipe()?.nutritionPer100g; as nutrition) {
         <section aria-labelledby="recipe-per-100g">
           <h4 id="recipe-per-100g" class="mb-2 text-sm font-bold text-stone-600">Per 100 g</h4>
           <app-nutrition-values [nutrition]="nutrition" />
         </section>
       }
+      @if (portionNutrition(); as nutrition) {
+        <section aria-labelledby="recipe-per-portion">
+          <h4 id="recipe-per-portion" class="mb-2 text-sm font-bold text-stone-600">Per portion</h4>
+          <app-nutrition-values [nutrition]="nutrition" />
+        </section>
+      }
 
       @if (saveFailed()) {
-        <p role="alert" class="text-sm font-bold text-red-700">
-          The recipe could not be saved. Try again.
-        </p>
+        <p role="alert" [class]="errorClasses">The recipe could not be saved. Try again.</p>
       }
 
       <div class="flex gap-3">
@@ -143,16 +173,36 @@ export class RecipeFormComponent {
 
   protected readonly name = signal('');
   protected readonly ingredients = signal<ReadonlyArray<RecipeIngredient>>([]);
+  protected readonly portions = signal(1);
   protected readonly saving = signal(false);
   protected readonly saveFailed = signal(false);
 
-  protected readonly nutritionPer100g = computed(() => {
+  protected readonly recipe = computed(() => {
     const foods = this.foods();
-    return foods && this.state.recipeNutritionPer100g(this.ingredients(), foods);
+    const draft = {
+      name: this.name(),
+      portions: this.portions(),
+      ingredients: this.ingredients(),
+    };
+    return foods && this.state.toRecipe(draft, foods);
   });
+  protected readonly portionNutrition = computed(() => {
+    const recipe = this.recipe();
+    return recipe && !this.errors().portions ? this.state.portionNutrition(recipe) : undefined;
+  });
+
+  private readonly submitted = signal(false);
+  private readonly errors = computed<RecipeErrors>(() => ({
+    portions:
+      isBetween(this.portions(), 1, 100) && Number.isInteger(this.portions())
+        ? undefined
+        : 'Portions must be a whole number from 1 to 100.',
+  }));
+  protected readonly shownErrors = computed(() => (this.submitted() ? this.errors() : {}));
 
   protected readonly inputClasses =
     'min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15';
+  protected readonly errorClasses = 'text-sm font-bold text-red-700';
   protected readonly secondaryButtonClasses =
     'min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50';
 
@@ -182,14 +232,15 @@ export class RecipeFormComponent {
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.saving()) return;
+    this.submitted.set(true);
+    if (this.saving() || Object.values(this.errors()).some(Boolean)) return;
 
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
-      const foods = this.foods();
-      if (!foods) throw new Error('The food catalogue is not loaded');
-      await this.state.saveRecipe({ name: this.name(), ingredients: this.ingredients() }, foods);
+      const recipe = this.recipe();
+      if (!recipe) throw new Error('The food catalogue is not loaded');
+      await this.state.saveRecipe(recipe);
       this.closed.emit();
     } catch (error) {
       console.error(error);

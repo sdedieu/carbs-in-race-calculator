@@ -42,13 +42,16 @@ async function addIngredient(page: Page, food: string, grams: string) {
 }
 
 /** 80 g rolled oats + 150 g greek yogurt: 230 g, 386 kcal, 54 g carbs. */
-async function createOvernightOats(page: Page) {
+async function createOvernightOats(page: Page, portions = '1') {
   await page.getByRole('button', { name: 'New recipe' }).click();
   await page.getByLabel('Recipe name').fill('Overnight oats');
   await addIngredient(page, 'Rolled oats', '80');
   await addIngredient(page, 'Greek yogurt', '150');
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await page.getByLabel('Portions').fill(portions);
+  await saveRecipe(page);
 }
+
+const saveRecipe = (page: Page) => page.getByRole('button', { name: 'Save recipe' }).click();
 
 test('a rider adds a food to their day plan, then resets it', async ({ page }) => {
   await search(page, 'oats');
@@ -91,3 +94,35 @@ test('a recipe is kept after a reload and found by the food search', async ({ pa
   await search(page, 'overnight');
   await expect(amountOf(page, 'Overnight oats')).toBeVisible();
 });
+
+test('one portion of a two-portion recipe counts as half of it', async ({ page }) => {
+  await createOvernightOats(page, '2');
+
+  await expect(page.getByText('1 portion = 115 g')).toBeVisible();
+  await amountOf(page, 'Overnight oats').fill('115');
+  await expectDayTotals(page, '193', '27');
+});
+
+test('the recipe form previews the nutrition per 100 g and per portion', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await addIngredient(page, 'Rolled oats', '80');
+  await addIngredient(page, 'Greek yogurt', '150');
+  await page.getByLabel('Portions').fill('2');
+
+  await expect(page.getByRole('region', { name: 'Per 100 g' })).toContainText('168 kcal');
+  await expect(page.getByRole('region', { name: 'Per portion' })).toContainText('193 kcal');
+
+  await page.getByLabel('Rolled oats grams in recipe').fill('180');
+  await expect(page.getByRole('region', { name: 'Per portion' })).toContainText('378 kcal');
+});
+
+for (const portions of ['0', '1.5', '101', '']) {
+  test(`a recipe for "${portions}" portions is refused`, async ({ page }) => {
+    await createOvernightOats(page, portions);
+
+    await expect(page.getByRole('alert')).toHaveText(
+      'Portions must be a whole number from 1 to 100.',
+    );
+    await expect(page.getByLabel('Portions')).toHaveAttribute('aria-invalid', 'true');
+  });
+}
