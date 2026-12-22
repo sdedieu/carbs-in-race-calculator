@@ -2,6 +2,7 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   inject,
   Injector,
@@ -12,13 +13,14 @@ import {
 } from '@angular/core';
 import { Product, RecipeIngredientDraft } from '../../services/product.model';
 import { DailyNutritionState } from './+state/daily-nutrition-state';
+import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { FoodSearchComponent } from './food-search.component';
 
 const DEFAULT_INGREDIENT_GRAMS = 100;
 
 @Component({
   selector: 'app-recipe-form',
-  imports: [FoodSearchComponent],
+  imports: [FoodSearchComponent, NutritionValuesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form
@@ -98,6 +100,35 @@ const DEFAULT_INGREDIENT_GRAMS = 100;
         </ul>
       </section>
 
+      <label class="grid w-fit gap-2 text-sm font-bold text-stone-600">
+        <span>Portions</span>
+        <input
+          #portionsInput
+          class="min-h-11 w-28 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          required
+          [value]="portions()"
+          (input)="setPortions(portionsInput.valueAsNumber)"
+        />
+      </label>
+
+      @if (summary(); as summary) {
+        <div class="grid gap-4 lg:grid-cols-2">
+          <section class="grid gap-2" aria-labelledby="recipe-per-100g-title">
+            <h4 id="recipe-per-100g-title" class="text-base font-black">Per 100 g</h4>
+            <app-nutrition-values [nutrition]="summary.nutritionPer100g" />
+          </section>
+          <section class="grid gap-2" aria-labelledby="recipe-per-portion-title">
+            <h4 id="recipe-per-portion-title" class="text-base font-black">Per portion</h4>
+            <app-nutrition-values [nutrition]="summary.nutritionPerPortion" />
+          </section>
+        </div>
+        <p class="text-sm font-semibold text-stone-600">{{ summary.servingSuggestion }}</p>
+      }
+
       <p class="font-bold text-red-700" role="alert">
         @if (saveFailed()) {
           The recipe could not be saved. Please try again.
@@ -138,6 +169,13 @@ export class RecipeFormComponent {
   protected readonly foods = this.state.filteredProducts;
   protected readonly name = signal('');
   protected readonly ingredients = signal<ReadonlyArray<RecipeIngredientDraft>>([]);
+  protected readonly portions = signal(1);
+  /** Undefined while the weights or the portions being typed cannot be divided. */
+  protected readonly summary = computed(() =>
+    this.portions() >= 1 && this.ingredients().some(({ grams }) => grams > 0)
+      ? this.state.summarizeRecipe(this.ingredients(), this.portions())
+      : undefined,
+  );
   protected readonly saving = signal(false);
   protected readonly saveFailed = signal(false);
 
@@ -163,6 +201,11 @@ export class RecipeFormComponent {
     );
   }
 
+  protected setPortions(portions: number): void {
+    // As for grams, an emptied field is refused by the browser on save.
+    if (!Number.isNaN(portions)) this.portions.set(portions);
+  }
+
   protected removeIngredient(index: number): void {
     this.ingredients.update((ingredients) => ingredients.filter((_, i) => i !== index));
     this.ingredientsTitle().nativeElement.focus();
@@ -176,7 +219,7 @@ export class RecipeFormComponent {
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
-      await this.state.createRecipe(name, this.ingredients());
+      await this.state.createRecipe(name, this.ingredients(), this.portions());
       this.closed.emit();
     } catch {
       this.saveFailed.set(true);

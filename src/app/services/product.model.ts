@@ -100,6 +100,14 @@ export interface RecipeIngredientDraft {
   readonly grams: number;
 }
 
+/** What a recipe's ingredients and portions amount to. */
+export interface RecipeSummary {
+  readonly nutritionPer100g: Nutrition;
+  readonly nutritionPerPortion: Nutrition;
+  /** The weight of one portion, in words. */
+  readonly servingSuggestion: string;
+}
+
 export interface Product {
   readonly id: ProductId;
   readonly name: string;
@@ -116,6 +124,8 @@ export interface Product {
   readonly nutritionPer100g?: Nutrition;
   /** Only on foods of kind `recipe`. */
   readonly ingredients?: ReadonlyArray<RecipeIngredient>;
+  /** Only on foods of kind `recipe`: how many equal shares it makes. */
+  readonly portions?: number;
 }
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;

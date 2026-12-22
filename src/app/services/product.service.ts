@@ -1,5 +1,11 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
-import { Nutrition, Product, ProductQuantities, RecipeIngredientDraft } from './product.model';
+import {
+  Nutrition,
+  Product,
+  ProductQuantities,
+  RecipeIngredientDraft,
+  RecipeSummary,
+} from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
@@ -210,7 +216,12 @@ export class ProductService {
   }
 
   /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
-  createRecipe(name: string, ingredients: ReadonlyArray<RecipeIngredientDraft>): Promise<void> {
+  createRecipe(
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+    portions: number,
+  ): Promise<void> {
+    const { nutritionPer100g, servingSuggestion } = this.summarizeRecipe(ingredients, portions);
     const recipe: Omit<Product, 'id' | 'isFavorite'> = {
       name,
       type: 'daily',
@@ -220,7 +231,9 @@ export class ProductService {
         foodName: food.name,
         grams,
       })),
-      nutritionPer100g: this.calculateRecipeNutritionPer100g(ingredients),
+      portions,
+      servingSuggestion,
+      nutritionPer100g,
     };
     const { id } = doc(collection(this.firestore, 'foods'));
     const batch = writeBatch(this.firestore);
@@ -229,15 +242,23 @@ export class ProductService {
     return batch.commit();
   }
 
-  private calculateRecipeNutritionPer100g(
+  summarizeRecipe(
     ingredients: ReadonlyArray<RecipeIngredientDraft>,
-  ): Nutrition {
+    portions: number,
+  ): RecipeSummary {
     const totalGrams = ingredients.reduce((total, { grams }) => total + grams, 0);
     const total = ingredients
       .map(({ food, grams }) => this.calculateNutritionForGrams(food, grams))
       .reduce(addNutrition, EMPTY_NUTRITION);
+    const portionGrams = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(
+      totalGrams / portions,
+    );
 
-    return this.scaleNutrition(total, 100 / totalGrams);
+    return {
+      nutritionPer100g: this.scaleNutrition(total, 100 / totalGrams),
+      nutritionPerPortion: this.scaleNutrition(total, 1 / portions),
+      servingSuggestion: `One portion: ${portionGrams} g`,
+    };
   }
 
   private normalizeAmount(amount: number): number {
