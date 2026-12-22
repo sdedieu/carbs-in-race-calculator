@@ -6,7 +6,10 @@ import {
   ElementRef,
   inject,
   Injector,
+  input,
+  linkedSignal,
   output,
+  resource,
   signal,
   viewChild,
   viewChildren,
@@ -36,7 +39,9 @@ interface RecipeErrors {
       novalidate
       (submit)="save($event)"
     >
-      <h3 id="recipe-form-title" class="text-xl font-black">New recipe</h3>
+      <h3 id="recipe-form-title" class="text-xl font-black">
+        {{ recipe() ? 'Edit recipe' : 'New recipe' }}
+      </h3>
 
       <label class="grid max-w-md gap-2 text-sm font-bold text-stone-600">
         <span>Recipe name</span>
@@ -73,7 +78,7 @@ interface RecipeErrors {
         }
 
         <ul class="grid gap-2" aria-labelledby="recipe-ingredients-title">
-          @for (ingredient of ingredients(); track $index) {
+          @for (ingredient of ingredients(); track ingredient.food.id) {
             <li class="flex flex-wrap items-center gap-3">
               <span class="min-w-40 font-bold">{{ ingredient.food.name }}</span>
               <input
@@ -135,6 +140,9 @@ interface RecipeErrors {
       </section>
 
       <p class="font-bold text-red-700" role="alert">
+        @if (savedIngredients.error()) {
+          The ingredients of this recipe could not be loaded. Close the form and try again.
+        }
         @if (saveFailed()) {
           The recipe could not be saved. Please try again.
         }
@@ -144,7 +152,7 @@ interface RecipeErrors {
         <button
           class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 disabled:bg-stone-200 disabled:text-stone-600"
           type="submit"
-          [disabled]="saving()"
+          [disabled]="saving() || awaitingIngredients()"
         >
           Save recipe
         </button>
@@ -168,15 +176,30 @@ export class RecipeFormComponent {
 
   private readonly gramsInputs = viewChildren<ElementRef<HTMLInputElement>>('gramsInput');
 
+  /** The recipe to edit; none to create one. */
+  readonly recipe = input<Product>();
+
   /** The rider saved or cancelled. */
   readonly closed = output<void>();
 
+  protected readonly savedIngredients = resource({
+    params: () => this.recipe(),
+    loader: ({ params: recipe }) => this.state.loadRecipeIngredients(recipe),
+  });
+  /** Until the saved ingredients are there, they would overwrite any added earlier. */
+  protected readonly awaitingIngredients = computed(
+    () => !!this.recipe() && !this.savedIngredients.hasValue(),
+  );
   /** A recipe is never an ingredient of another recipe. */
   protected readonly foods = computed(() =>
-    this.state.filteredProducts().filter(({ kind }) => kind !== 'recipe'),
+    this.awaitingIngredients()
+      ? []
+      : this.state.filteredProducts().filter(({ kind }) => kind !== 'recipe'),
   );
-  protected readonly name = signal('');
-  protected readonly ingredients = signal<ReadonlyArray<RecipeIngredientDraft>>([]);
+  protected readonly name = linkedSignal(() => this.recipe()?.name ?? '');
+  protected readonly ingredients = linkedSignal<ReadonlyArray<RecipeIngredientDraft>>(() =>
+    this.savedIngredients.hasValue() ? this.savedIngredients.value() : [],
+  );
   protected readonly errors = signal<RecipeErrors>({});
   protected readonly saving = signal(false);
   protected readonly saveFailed = signal(false);
@@ -243,12 +266,15 @@ export class RecipeFormComponent {
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
-      if (await this.state.isFoodNameTaken(name)) {
+      const recipe = this.recipe();
+      if (await this.state.isFoodNameTaken(name, recipe?.id)) {
         this.errors.set({ name: 'This name is already used. Choose another one.' });
         this.focusAfterRender(() => this.nameInput());
         return;
       }
-      await this.state.createRecipe(name, ingredients);
+      await (recipe
+        ? this.state.updateRecipe(recipe, name, ingredients)
+        : this.state.createRecipe(name, ingredients));
       this.closed.emit();
     } catch {
       this.saveFailed.set(true);

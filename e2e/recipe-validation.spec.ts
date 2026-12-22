@@ -128,3 +128,47 @@ test('only everyday foods that are not recipes are offered as ingredients', asyn
     'Add Rolled oats',
   ]);
 });
+
+test.describe('editing a recipe', () => {
+  let form: Locator;
+
+  test.beforeEach(async ({ page }) => {
+    const newForm = await openRecipeForm(page);
+    await newForm.getByLabel('Recipe name').fill('Porridge');
+    await addOats(newForm);
+    await save(newForm);
+    await expect(newForm).toBeHidden();
+    await page.getByRole('button', { name: 'Edit Porridge' }).click();
+    form = page.getByRole('form', { name: 'Edit recipe' });
+    await expect(form.getByLabel('Rolled oats weight in grams')).toHaveValue('100');
+  });
+
+  test('its own name is not a duplicate, another food name is', async ({ page }) => {
+    const name = form.getByLabel('Recipe name');
+    await name.fill('rolled oats');
+    await save(form);
+    await expect(alert(form, 'This name is already used. Choose another one.')).toBeVisible();
+    await expect(name).toBeFocused();
+
+    await name.fill('PORRIDGE');
+    await save(form);
+    await expect(form).toBeHidden();
+    await expect(page.getByLabel('PORRIDGE amount in grams')).toBeVisible();
+  });
+
+  test('an empty name, a weight out of range and no ingredient are refused', async ({ page }) => {
+    await form.getByLabel('Recipe name').fill('');
+    await form.getByLabel('Rolled oats weight in grams').fill('5001');
+    await save(form);
+    await expect(alert(form, 'Give the recipe a name.')).toBeVisible();
+    await expect(alert(form, 'Enter a weight from 1 to 5000 g.')).toBeVisible();
+
+    await form.getByLabel('Recipe name').fill('Porridge');
+    await form.getByRole('button', { name: 'Remove Rolled oats' }).click();
+    await save(form);
+    await expect(alert(form, 'Add at least one ingredient.')).toBeVisible();
+
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByLabel('Porridge amount in grams')).toBeVisible();
+  });
+});

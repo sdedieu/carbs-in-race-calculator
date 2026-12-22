@@ -26,27 +26,30 @@ export type SeedFood = Pick<Product, 'id' | 'name' | 'kind'> &
 /** Replaces everything in the emulator with these foods, and points the page's app at it. */
 export async function useFoods(page: Page, foods: ReadonlyArray<SeedFood>): Promise<void> {
   await send('DELETE', `/emulator/v1/${DOCUMENTS_PATH}`);
-  await Promise.all(
-    foods.map(({ id, name, kind, type = 'daily', nutritionPer100g }) =>
-      send('PATCH', `/v1/${DOCUMENTS_PATH}/foods/${id}`, {
-        fields: {
-          name: { stringValue: name },
-          kind: { stringValue: kind },
-          type: { stringValue: type },
-          nutritionPer100g: {
-            mapValue: {
-              fields: Object.fromEntries(
-                Object.entries({ ...NO_NUTRITION, ...nutritionPer100g }).map(
-                  ([nutrient, value]) => [nutrient, { doubleValue: value }],
-                ),
-              ),
-            },
-          },
-        },
-      }),
-    ),
-  );
+  await Promise.all(foods.map(saveFood));
   await page.addInitScript(() => localStorage.setItem('firestoreEmulator', 'true'));
+}
+
+/** Adds a food to the catalogue, or replaces the one with the same id. */
+export async function saveFood(food: SeedFood): Promise<void> {
+  const { id, name, kind, type = 'daily', nutritionPer100g } = food;
+  await send('PATCH', `/v1/${DOCUMENTS_PATH}/foods/${id}`, {
+    fields: {
+      name: { stringValue: name },
+      kind: { stringValue: kind },
+      type: { stringValue: type },
+      nutritionPer100g: {
+        mapValue: {
+          fields: Object.fromEntries(
+            Object.entries({ ...NO_NUTRITION, ...nutritionPer100g }).map(([nutrient, value]) => [
+              nutrient,
+              { doubleValue: value },
+            ]),
+          ),
+        },
+      },
+    },
+  });
 }
 
 export async function openEverydayNutrition(page: Page): Promise<void> {
