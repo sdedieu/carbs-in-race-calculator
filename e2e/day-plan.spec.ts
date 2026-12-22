@@ -126,3 +126,58 @@ for (const portions of ['0', '1.5', '101', '']) {
     await expect(page.getByLabel('Portions')).toHaveAttribute('aria-invalid', 'true');
   });
 }
+
+test('an unnamed or empty recipe is refused', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await saveRecipe(page);
+
+  await expect(page.getByRole('alert')).toHaveText([
+    'Give the recipe a name.',
+    'Add at least one ingredient.',
+  ]);
+  await expect(page.getByLabel('Recipe name')).toBeFocused();
+});
+
+test('a recipe named like another food is refused, whatever the case', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await addIngredient(page, 'Rolled oats', '80');
+  await page.getByLabel('Recipe name').fill(' ENERGY gel ');
+  await saveRecipe(page);
+
+  await expect(page.getByRole('alert')).toHaveText('Another food already has this name.');
+});
+
+test('an ingredient weighs from 1 to 5000 g', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await page.getByLabel('Recipe name').fill('Overnight oats');
+
+  for (const grams of ['0', '5001', '']) {
+    await addIngredient(page, 'Rolled oats', grams);
+    await saveRecipe(page);
+    await expect(page.getByRole('alert')).toHaveText('Each ingredient must weigh 1 to 5000 g.');
+  }
+  await page.getByLabel('Rolled oats grams in recipe').fill('5000');
+  await saveRecipe(page);
+  await expect(amountOf(page, 'Overnight oats')).toBeVisible();
+});
+
+test('adding an ingredient twice leads back to its line', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await addIngredient(page, 'Rolled oats', '80');
+  await page.getByRole('button', { name: 'Add Rolled oats' }).click();
+
+  await expect(
+    page.getByRole('list', { name: 'Recipe ingredients' }).getByRole('listitem'),
+  ).toHaveCount(1);
+  await expect(page.getByLabel('Rolled oats grams in recipe')).toHaveValue('80');
+  await expect(page.getByLabel('Rolled oats grams in recipe')).toBeFocused();
+});
+
+test('only everyday foods that are not recipes can be ingredients', async ({ page }) => {
+  await createOvernightOats(page);
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await search(page, 'e');
+
+  const foodsToAdd = page.getByRole('list', { name: 'Foods to add' }).getByRole('button');
+  await expect(foodsToAdd).toHaveText([/Greek yogurt/, /Rolled oats/]);
+});

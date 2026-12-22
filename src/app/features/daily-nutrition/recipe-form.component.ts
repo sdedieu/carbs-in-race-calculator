@@ -16,6 +16,8 @@ import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { DailyNutritionState } from './+state/daily-nutrition-state';
 
 interface RecipeErrors {
+  readonly name?: string;
+  readonly ingredients?: string;
   readonly portions?: string;
 }
 
@@ -44,9 +46,14 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
           type="text"
           autocomplete="off"
           [value]="name()"
+          [attr.aria-invalid]="!!shownErrors().name"
+          aria-describedby="recipe-name-error"
           (input)="name.set(inputOf($event).value)"
         />
       </label>
+      @if (shownErrors().name; as error) {
+        <p id="recipe-name-error" role="alert" [class]="errorClasses">{{ error }}</p>
+      }
 
       <fieldset class="grid gap-3">
         <legend class="mb-2 text-sm font-bold text-stone-600">Ingredients</legend>
@@ -65,6 +72,8 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
                 [id]="gramsInputId(ingredient.foodId)"
                 [attr.aria-label]="ingredient.name + ' grams in recipe'"
                 [value]="ingredient.grams"
+                [attr.aria-invalid]="!!shownErrors().ingredients && !isValidGrams(ingredient.grams)"
+                aria-describedby="recipe-ingredients-error"
                 (input)="setGrams(ingredient.foodId, inputOf($event).valueAsNumber)"
               />
               <span aria-hidden="true">g</span>
@@ -87,12 +96,14 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
           type="search"
           placeholder="Search food..."
           aria-label="Search food to add as an ingredient"
+          [attr.aria-invalid]="!!shownErrors().ingredients && !ingredients().length"
+          aria-describedby="recipe-ingredients-error"
           [value]="state.searchSignal()"
           (input)="state.setSearchTerm(inputOf($event).value)"
           (keydown.enter)="$event.preventDefault()"
         />
         <ul class="flex max-h-60 flex-wrap gap-2 overflow-y-auto" aria-label="Foods to add">
-          @for (food of state.filteredProducts(); track food.id) {
+          @for (food of foodsToAdd(); track food.id) {
             <li>
               <button
                 type="button"
@@ -106,6 +117,9 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
           }
         </ul>
       </fieldset>
+      @if (shownErrors().ingredients; as error) {
+        <p id="recipe-ingredients-error" role="alert" [class]="errorClasses">{{ error }}</p>
+      }
 
       <label class="grid w-fit gap-2 text-sm font-bold text-stone-600">
         <span>Portions</span>
@@ -191,8 +205,14 @@ export class RecipeFormComponent {
     return recipe && !this.errors().portions ? this.state.portionNutrition(recipe) : undefined;
   });
 
+  protected readonly foodsToAdd = computed(() =>
+    this.state.filteredProducts().filter(({ kind }) => kind !== 'recipe'),
+  );
+
   private readonly submitted = signal(false);
   private readonly errors = computed<RecipeErrors>(() => ({
+    name: this.nameError(),
+    ingredients: this.ingredientsError(),
     portions:
       isBetween(this.portions(), 1, 100) && Number.isInteger(this.portions())
         ? undefined
@@ -207,12 +227,14 @@ export class RecipeFormComponent {
     'min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50';
 
   constructor() {
-    this.focus('recipe-name');
+    this.focus('#recipe-name');
   }
 
   protected addIngredient({ id, name }: Product): void {
-    this.ingredients.update((ingredients) => [...ingredients, { foodId: id, name, grams: 100 }]);
-    this.focus(this.gramsInputId(id));
+    if (!this.ingredients().some(({ foodId }) => foodId === id)) {
+      this.ingredients.update((ingredients) => [...ingredients, { foodId: id, name, grams: 100 }]);
+    }
+    this.focus(`[id="${this.gramsInputId(id)}"]`);
   }
 
   protected setGrams(foodId: ProductId, grams: number): void {
@@ -227,13 +249,17 @@ export class RecipeFormComponent {
     this.ingredients.update((ingredients) =>
       ingredients.filter((ingredient) => ingredient.foodId !== foodId),
     );
-    this.focus('recipe-food-search');
+    this.focus('#recipe-food-search');
   }
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
     this.submitted.set(true);
-    if (this.saving() || Object.values(this.errors()).some(Boolean)) return;
+    if (this.saving()) return;
+    if (Object.values(this.errors()).some(Boolean)) {
+      this.focus('[aria-invalid="true"]');
+      return;
+    }
 
     this.saving.set(true);
     this.saveFailed.set(false);
@@ -250,6 +276,10 @@ export class RecipeFormComponent {
     }
   }
 
+  protected isValidGrams(grams: number): boolean {
+    return isBetween(grams, 1, 5000);
+  }
+
   protected gramsInputId(foodId: ProductId): string {
     return `recipe-grams-${foodId}`;
   }
@@ -258,10 +288,25 @@ export class RecipeFormComponent {
     return event.target as HTMLInputElement;
   }
 
-  private focus(id: string): void {
-    afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLElement>(`[id="${id}"]`)?.focus(),
-      { injector: this.injector },
-    );
+  private nameError(): string | undefined {
+    const name = this.name().trim().toLocaleLowerCase();
+    if (!name) return 'Give the recipe a name.';
+
+    const isTaken = this.foods()?.some((food) => food.name.trim().toLocaleLowerCase() === name);
+    return isTaken ? 'Another food already has this name.' : undefined;
+  }
+
+  private ingredientsError(): string | undefined {
+    if (!this.ingredients().length) return 'Add at least one ingredient.';
+
+    return this.ingredients().every(({ grams }) => this.isValidGrams(grams))
+      ? undefined
+      : 'Each ingredient must weigh 1 to 5000 g.';
+  }
+
+  private focus(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
   }
 }
