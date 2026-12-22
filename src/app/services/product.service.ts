@@ -1,5 +1,5 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
-import { Nutrition, Product, ProductQuantities } from './product.model';
+import { Nutrition, Product, ProductQuantities, Recipe } from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
@@ -10,6 +10,7 @@ import {
   query,
   deleteDoc,
   where,
+  writeBatch,
 } from '@angular/fire/firestore';
 import { rxResource } from '@angular/core/rxjs-interop';
 
@@ -185,6 +186,21 @@ export class ProductService {
 
   removeAsFavorite({ id }: Product): Promise<void> {
     return deleteDoc(doc(this.firestore, `users/me/favorites/${id}`));
+  }
+
+  /** The whole catalogue, race foods included, kept up to date. */
+  catalogue(): Observable<Product[]> {
+    return collectionData(collection(this.firestore, 'foods'), { idField: 'id' }) as Observable<
+      Product[]
+    >;
+  }
+
+  async createRecipe(recipe: Recipe): Promise<void> {
+    const { id } = doc(collection(this.firestore, 'foods'));
+    const batch = writeBatch(this.firestore);
+    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    await batch.commit();
   }
 
   private normalizeAmount(amount: number): number {

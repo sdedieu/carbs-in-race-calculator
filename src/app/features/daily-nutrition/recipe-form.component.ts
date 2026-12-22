@@ -1,0 +1,216 @@
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  output,
+  signal,
+} from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Product, ProductId, RecipeIngredient } from '../../services/product.model';
+import { ProductService } from '../../services/product.service';
+import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
+import { DailyNutritionState } from './+state/daily-nutrition-state';
+
+@Component({
+  selector: 'app-recipe-form',
+  imports: [NutritionValuesComponent],
+  host: { class: 'block' },
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <form
+      class="grid gap-5 rounded-lg border border-stone-900/10 bg-white p-4"
+      aria-labelledby="recipe-form-title"
+      novalidate
+      (submit)="save($event)"
+    >
+      <h3 id="recipe-form-title" class="text-xl font-black">New recipe</h3>
+
+      <label class="grid gap-2 text-sm font-bold text-stone-600">
+        <span>Recipe name</span>
+        <input
+          id="recipe-name"
+          [class]="inputClasses"
+          type="text"
+          autocomplete="off"
+          [value]="name()"
+          (input)="name.set(inputOf($event).value)"
+        />
+      </label>
+
+      <fieldset class="grid gap-3">
+        <legend class="mb-2 text-sm font-bold text-stone-600">Ingredients</legend>
+
+        <ul class="grid gap-2" aria-label="Recipe ingredients">
+          @for (ingredient of ingredients(); track ingredient.foodId) {
+            <li class="flex flex-wrap items-center gap-3">
+              <span class="min-w-40 flex-1 font-black">{{ ingredient.name }}</span>
+              <input
+                class="w-28"
+                [class]="inputClasses"
+                type="number"
+                min="1"
+                max="5000"
+                step="1"
+                [id]="gramsInputId(ingredient.foodId)"
+                [attr.aria-label]="ingredient.name + ' grams in recipe'"
+                [value]="ingredient.grams"
+                (input)="setGrams(ingredient.foodId, inputOf($event).valueAsNumber)"
+              />
+              <span aria-hidden="true">g</span>
+              <button
+                type="button"
+                [class]="secondaryButtonClasses"
+                [attr.aria-label]="'Remove ' + ingredient.name"
+                (click)="removeIngredient(ingredient.foodId)"
+              >
+                Remove
+              </button>
+            </li>
+          }
+        </ul>
+
+        <input
+          id="recipe-food-search"
+          class="w-fit"
+          [class]="inputClasses"
+          type="search"
+          placeholder="Search food..."
+          aria-label="Search food to add as an ingredient"
+          [value]="state.searchSignal()"
+          (input)="state.setSearchTerm(inputOf($event).value)"
+          (keydown.enter)="$event.preventDefault()"
+        />
+        <ul class="flex max-h-60 flex-wrap gap-2 overflow-y-auto" aria-label="Foods to add">
+          @for (food of state.filteredProducts(); track food.id) {
+            <li>
+              <button
+                type="button"
+                [class]="secondaryButtonClasses"
+                [attr.aria-label]="'Add ' + food.name"
+                (click)="addIngredient(food)"
+              >
+                <span aria-hidden="true">+</span> {{ food.name }}
+              </button>
+            </li>
+          }
+        </ul>
+      </fieldset>
+
+      @if (nutritionPer100g(); as nutrition) {
+        <section aria-labelledby="recipe-per-100g">
+          <h4 id="recipe-per-100g" class="mb-2 text-sm font-bold text-stone-600">Per 100 g</h4>
+          <app-nutrition-values [nutrition]="nutrition" />
+        </section>
+      }
+
+      @if (saveFailed()) {
+        <p role="alert" class="text-sm font-bold text-red-700">
+          The recipe could not be saved. Try again.
+        </p>
+      }
+
+      <div class="flex gap-3">
+        <button
+          type="submit"
+          class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 disabled:opacity-50"
+          [disabled]="saving() || catalogue.isLoading()"
+        >
+          Save recipe
+        </button>
+        <button type="button" [class]="secondaryButtonClasses" (click)="closed.emit()">
+          Cancel
+        </button>
+      </div>
+    </form>
+  `,
+})
+export class RecipeFormComponent {
+  readonly closed = output<void>();
+
+  protected readonly state = inject(DailyNutritionState);
+  private readonly productService = inject(ProductService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  protected readonly catalogue = rxResource({ stream: () => this.productService.catalogue() });
+  private readonly foods = computed(() =>
+    this.catalogue.hasValue() ? this.catalogue.value() : undefined,
+  );
+
+  protected readonly name = signal('');
+  protected readonly ingredients = signal<ReadonlyArray<RecipeIngredient>>([]);
+  protected readonly saving = signal(false);
+  protected readonly saveFailed = signal(false);
+
+  protected readonly nutritionPer100g = computed(() => {
+    const foods = this.foods();
+    return foods && this.state.recipeNutritionPer100g(this.ingredients(), foods);
+  });
+
+  protected readonly inputClasses =
+    'min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15';
+  protected readonly secondaryButtonClasses =
+    'min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50';
+
+  constructor() {
+    this.focus('recipe-name');
+  }
+
+  protected addIngredient({ id, name }: Product): void {
+    this.ingredients.update((ingredients) => [...ingredients, { foodId: id, name, grams: 100 }]);
+    this.focus(this.gramsInputId(id));
+  }
+
+  protected setGrams(foodId: ProductId, grams: number): void {
+    this.ingredients.update((ingredients) =>
+      ingredients.map((ingredient) =>
+        ingredient.foodId === foodId ? { ...ingredient, grams } : ingredient,
+      ),
+    );
+  }
+
+  protected removeIngredient(foodId: ProductId): void {
+    this.ingredients.update((ingredients) =>
+      ingredients.filter((ingredient) => ingredient.foodId !== foodId),
+    );
+    this.focus('recipe-food-search');
+  }
+
+  protected async save(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.saving()) return;
+
+    this.saving.set(true);
+    this.saveFailed.set(false);
+    try {
+      const foods = this.foods();
+      if (!foods) throw new Error('The food catalogue is not loaded');
+      await this.state.saveRecipe({ name: this.name(), ingredients: this.ingredients() }, foods);
+      this.closed.emit();
+    } catch (error) {
+      console.error(error);
+      this.saveFailed.set(true);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected gramsInputId(foodId: ProductId): string {
+    return `recipe-grams-${foodId}`;
+  }
+
+  protected inputOf(event: Event): HTMLInputElement {
+    return event.target as HTMLInputElement;
+  }
+
+  private focus(id: string): void {
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>(`[id="${id}"]`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+}

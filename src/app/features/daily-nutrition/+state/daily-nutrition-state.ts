@@ -5,6 +5,7 @@ import {
   Product,
   ProductId,
   ProductQuantities,
+  RecipeIngredient,
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
 
@@ -18,6 +19,11 @@ export interface DailyNutritionGoals {
   readonly carbohydrateMaximum: number;
   readonly proteinCalories: number;
   readonly fatCalories: number;
+}
+
+export interface RecipeDraft {
+  readonly name: string;
+  readonly ingredients: ReadonlyArray<RecipeIngredient>;
 }
 
 export interface DailyNutritionStatus {
@@ -156,6 +162,44 @@ export class DailyNutritionState {
     await (product.isFavorite
       ? this.productService.removeAsFavorite(product)
       : this.productService.addAsFavorite(product));
+  }
+
+  recipeNutritionPer100g(
+    ingredients: ReadonlyArray<RecipeIngredient>,
+    catalogue: ReadonlyArray<Product>,
+  ): Nutrition {
+    const totalGrams = this.recipeGrams(ingredients);
+    if (totalGrams === 0) return { ...EMPTY_NUTRITION };
+
+    return ingredients.reduce(
+      (total, { foodId, name, grams }) => {
+        const food =
+          catalogue.find(({ id }) => id === foodId) ??
+          this.products().find(({ id }) => id === foodId);
+        if (!food) throw new Error(`${name} is no longer in the food catalogue`);
+
+        const gramsPer100g = (grams / totalGrams) * 100;
+        return this.addNutrition(
+          total,
+          this.productService.calculateNutritionForGrams(food, gramsPer100g),
+        );
+      },
+      { ...EMPTY_NUTRITION },
+    );
+  }
+
+  saveRecipe(draft: RecipeDraft, catalogue: ReadonlyArray<Product>): Promise<void> {
+    return this.productService.createRecipe({
+      name: draft.name.trim(),
+      type: 'daily',
+      kind: 'recipe',
+      ingredients: draft.ingredients,
+      nutritionPer100g: this.recipeNutritionPer100g(draft.ingredients, catalogue),
+    });
+  }
+
+  private recipeGrams(ingredients: ReadonlyArray<RecipeIngredient>): number {
+    return ingredients.reduce((total, { grams }) => total + grams, 0);
   }
 
   private addNutrition(left: Nutrition, right: Nutrition): Nutrition {

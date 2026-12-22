@@ -35,6 +35,21 @@ async function expectDayTotals(page: Page, calories: string, carbs: string) {
   await expect(page.getByText(`${carbs} g / 149.5–202 g`, { exact: true })).toBeVisible();
 }
 
+async function addIngredient(page: Page, food: string, grams: string) {
+  await search(page, food);
+  await page.getByRole('button', { name: `Add ${food}`, exact: true }).click();
+  await page.getByLabel(`${food} grams in recipe`).fill(grams);
+}
+
+/** 80 g rolled oats + 150 g greek yogurt: 230 g, 386 kcal, 54 g carbs. */
+async function createOvernightOats(page: Page) {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await page.getByLabel('Recipe name').fill('Overnight oats');
+  await addIngredient(page, 'Rolled oats', '80');
+  await addIngredient(page, 'Greek yogurt', '150');
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+}
+
 test('a rider adds a food to their day plan, then resets it', async ({ page }) => {
   await search(page, 'oats');
   await amountOf(page, 'Rolled oats').fill('80');
@@ -43,4 +58,36 @@ test('a rider adds a food to their day plan, then resets it', async ({ page }) =
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect(amountOf(page, 'Rolled oats')).toHaveValue('0');
   await expectDayTotals(page, '0', '0');
+});
+
+test('a recipe counts in the day plan as the sum of its ingredients', async ({ page }) => {
+  await createOvernightOats(page);
+
+  await expect(page.getByRole('button', { name: 'Favorite Overnight oats' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await amountOf(page, 'Overnight oats').fill('230');
+  await expectDayTotals(page, '386', '54');
+  await expect(page.getByText('25.4 g / 152 g', { exact: true })).toBeVisible();
+  await expect(page.getByText('5.6 g / 76 g', { exact: true })).toBeVisible();
+  await expect(page.getByText('6.8 g / 76 g', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(amountOf(page, 'Overnight oats')).toHaveValue('0');
+  await expectDayTotals(page, '0', '0');
+});
+
+test('a recipe is kept after a reload and found by the food search', async ({ page }) => {
+  await createOvernightOats(page);
+  await expect(amountOf(page, 'Overnight oats')).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Everyday nutrition' }).click();
+  await expect(amountOf(page, 'Overnight oats')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Favorite Overnight oats' }).click();
+  await expect(amountOf(page, 'Overnight oats')).toBeHidden();
+  await search(page, 'overnight');
+  await expect(amountOf(page, 'Overnight oats')).toBeVisible();
 });

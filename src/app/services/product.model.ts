@@ -62,6 +62,7 @@ export type ProductKind =
   | 'meat'
   | 'nuts'
   | 'puree'
+  | 'recipe'
   | 'sauce'
   | 'seafood'
   | 'solid'
@@ -86,6 +87,12 @@ export interface Nutrition {
 
 export type NutritionType = 'calories' | 'carbs' | 'fat' | 'sugar' | 'protein';
 
+export interface RecipeIngredient {
+  readonly foodId: ProductId;
+  readonly name: string;
+  readonly grams: number;
+}
+
 export interface Product {
   readonly id: ProductId;
   readonly name: string;
@@ -100,6 +107,10 @@ export interface Product {
   readonly sourceUrl?: string;
   readonly nutritionPerServing?: Nutrition;
   readonly nutritionPer100g?: Nutrition;
+  /** Only on recipes (kind `recipe`), see docs/adr/0001-recipes-are-foods.md. */
+  readonly ingredients?: ReadonlyArray<RecipeIngredient>;
 }
+
+export type Recipe = Omit<Product, 'id' | 'isFavorite'>;
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;

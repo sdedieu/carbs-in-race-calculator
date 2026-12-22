@@ -22,6 +22,7 @@ const PRODUCT_KIND_CLASSES: Record<ProductKind, string> = {
   meat: `${PRODUCT_KIND_BASE_CLASSES} bg-red-600`,
   nuts: `${PRODUCT_KIND_BASE_CLASSES} bg-orange-700`,
   puree: `${PRODUCT_KIND_BASE_CLASSES} bg-rose-600`,
+  recipe: `${PRODUCT_KIND_BASE_CLASSES} bg-teal-700`,
   sauce: `${PRODUCT_KIND_BASE_CLASSES} bg-rose-600`,
   seafood: `${PRODUCT_KIND_BASE_CLASSES} bg-cyan-600`,
   solid: `${PRODUCT_KIND_BASE_CLASSES} bg-amber-500`,
