@@ -167,6 +167,24 @@ export class DailyNutritionState {
     return this.productService.createRecipe(name, ingredients, portions);
   }
 
+  updateRecipe(
+    recipe: Product,
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+    portions: number,
+  ): Promise<void> {
+    return this.productService.updateRecipe(recipe, name, ingredients, portions);
+  }
+
+  loadRecipeIngredients(recipe: Product): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+    return this.productService.loadRecipeIngredients(recipe);
+  }
+
+  async deleteRecipe(recipe: Product): Promise<void> {
+    await this.productService.deleteRecipe(recipe);
+    this.setQuantity(recipe.id, 0);
+  }
+
   async favoriteClicked(productId: string): Promise<void> {
     const product = this.products().find((product) => product.id === productId);
     if (!product) throw new Error(`Product ${productId} does not exists`);

@@ -13,6 +13,7 @@ import {
   collectionData,
   setDoc,
   doc,
+  getDoc,
   query,
   deleteDoc,
   where,
@@ -121,7 +122,8 @@ export class ProductService {
     source: this.filteredProductsResource.value,
     computation: (products, previousValue) => [
       ...new Map(
-        [...(products ?? []), ...(previousValue?.value ?? [])].map((product) => [
+        // The last one wins: a fresh copy replaces the one kept from an earlier search.
+        [...(previousValue?.value ?? []), ...(products ?? [])].map((product) => [
           product.id,
           product,
         ]),
@@ -221,8 +223,52 @@ export class ProductService {
     ingredients: ReadonlyArray<RecipeIngredientDraft>,
     portions: number,
   ): Promise<void> {
+    const recipe = this.toRecipeDocument(name, ingredients, portions);
+    const { id } = doc(collection(this.firestore, 'foods'));
+    const batch = writeBatch(this.firestore);
+    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    return batch.commit();
+  }
+
+  /** Replaces the recipe in the catalogue, and its copy in the favorites if it is one. */
+  async updateRecipe(
+    { id, isFavorite }: Product,
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+    portions: number,
+  ): Promise<void> {
+    const recipe = this.toRecipeDocument(name, ingredients, portions);
+    const batch = writeBatch(this.firestore);
+    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    if (isFavorite) batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    await batch.commit();
+    // Without a search running, nothing else refreshes the copy kept from an earlier one.
+    this.products.update((products) =>
+      products.map((product) =>
+        product.id === id ? { ...recipe, id, isFavorite: false } : product,
+      ),
+    );
+  }
+
+  /** The ingredients of a recipe with their foods as they are in the catalogue now. */
+  loadRecipeIngredients(recipe: Product): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+    return Promise.all(
+      (recipe.ingredients ?? []).map(async ({ foodId, foodName, grams }) => {
+        const food = await getDoc(doc(this.firestore, `foods/${foodId}`));
+        if (!food.exists()) throw new Error(`${foodName} is no longer in the catalogue`);
+        return { food: { ...food.data(), id: foodId, isFavorite: false } as Product, grams };
+      }),
+    );
+  }
+
+  private toRecipeDocument(
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+    portions: number,
+  ): Omit<Product, 'id' | 'isFavorite'> {
     const { nutritionPer100g, servingSuggestion } = this.summarizeRecipe(ingredients, portions);
-    const recipe: Omit<Product, 'id' | 'isFavorite'> = {
+    return {
       name,
       type: 'daily',
       kind: 'recipe',
@@ -235,11 +281,16 @@ export class ProductService {
       servingSuggestion,
       nutritionPer100g,
     };
-    const { id } = doc(collection(this.firestore, 'foods'));
+  }
+
+  /** Removes the recipe from the catalogue and from the favorites. */
+  async deleteRecipe({ id }: Product): Promise<void> {
     const batch = writeBatch(this.firestore);
-    batch.set(doc(this.firestore, `foods/${id}`), recipe);
-    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
-    return batch.commit();
+    batch.delete(doc(this.firestore, `foods/${id}`));
+    batch.delete(doc(this.firestore, `users/me/favorites/${id}`));
+    await batch.commit();
+    // `products` keeps every food already searched, so the deleted one must be dropped by hand.
+    this.products.update((products) => products.filter((product) => product.id !== id));
   }
 
   summarizeRecipe(

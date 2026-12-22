@@ -98,3 +98,26 @@ test('the nutrition per 100 g and per portion follows the recipe being composed'
   await expect(perPortion).toHaveText(['156 kcal', '26.5 g', '0.4 g', '4.2 g', '2.8 g', '6.8 g']);
   await expect(form.getByText('One portion: 40 g', { exact: true })).toBeVisible();
 });
+
+test('a recipe keeps its portions when it is edited, until the rider changes them', async ({
+  page,
+}) => {
+  const newRecipe = await composeOvernightOats(page);
+  await newRecipe.getByLabel('Portions').fill('2');
+  await newRecipe.getByRole('button', { name: 'Save recipe' }).click();
+
+  const form = page.getByRole('form', { name: 'Edit recipe' });
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await expect(form.getByLabel('Portions')).toHaveValue('2');
+  await form.getByLabel('Rolled oats weight in grams').fill('100');
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText('One portion: 125 g', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await expect(form.getByLabel('Rolled oats weight in grams')).toHaveValue('100');
+  await form.getByLabel('Portions').fill('5');
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText('One portion: 50 g', { exact: true })).toBeVisible();
+});
