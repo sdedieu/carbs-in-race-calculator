@@ -155,6 +155,11 @@ export class DailyNutritionState {
     return this.productService.createRecipe(name, ingredients);
   }
 
+  async deleteRecipe(recipe: Product): Promise<void> {
+    await this.productService.deleteRecipe(recipe);
+    this.setQuantity(recipe.id, 0);
+  }
+
   async favoriteClicked(productId: string): Promise<void> {
     const product = this.products().find((product) => product.id === productId);
     if (!product) throw new Error(`Product ${productId} does not exists`);
