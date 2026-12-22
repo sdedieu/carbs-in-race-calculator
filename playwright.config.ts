@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: true,
+  // Tests clear and seed one shared Firestore emulator: they must not overlap.
+  workers: 1,
   forbidOnly: Boolean(process.env['CI']),
   retries: process.env['CI'] ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -23,6 +24,8 @@ export default defineConfig({
       url: 'http://127.0.0.1:8080',
       reuseExistingServer: !process.env['CI'],
       timeout: 120_000,
+      // Killed outright, the Firebase CLI leaves its Java emulator running on the port.
+      gracefulShutdown: { signal: 'SIGINT', timeout: 10_000 },
     },
   ],
   projects: [
