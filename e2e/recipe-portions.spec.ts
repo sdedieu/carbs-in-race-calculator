@@ -1,47 +1,11 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { openEverydayNutrition, useFoods } from './firestore-emulator';
+import { composeOvernightOats, GREEK_YOGURT, ROLLED_OATS } from './overnight-oats';
 
 test.beforeEach(async ({ page }) => {
-  await useFoods(page, [
-    {
-      id: 'rolled-oats',
-      name: 'Rolled oats',
-      kind: 'cereal',
-      nutritionPer100g: {
-        calories: 389,
-        carbs: 66.3,
-        sugar: 0.9,
-        fiber: 10.6,
-        fat: 6.9,
-        protein: 16.9,
-      },
-    },
-    {
-      id: 'greek-yogurt',
-      name: 'Greek yogurt',
-      kind: 'dairy',
-      nutritionPer100g: { calories: 59, carbs: 3.6, sugar: 3.2, fat: 0.4, protein: 10.3 },
-    },
-  ]);
+  await useFoods(page, [ROLLED_OATS, GREEK_YOGURT]);
   await openEverydayNutrition(page);
 });
-
-/** Opens the recipe form and fills it with 80 g of oats and 150 g of yogurt, without saving. */
-async function composeOvernightOats(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'New recipe' }).click();
-  const form = page.getByRole('form', { name: 'New recipe' });
-  await form.getByLabel('Recipe name').fill('Overnight oats');
-
-  for (const [search, food, grams] of [
-    ['oats', 'Rolled oats', '80'],
-    ['yogurt', 'Greek yogurt', '150'],
-  ]) {
-    await form.getByLabel('Search food').fill(search);
-    await form.getByRole('button', { name: `Add ${food}` }).click();
-    await form.getByLabel(`${food} weight in grams`).fill(grams);
-  }
-  return form;
-}
 
 test('a rider logs one portion of a recipe from its suggested weight', async ({ page }) => {
   const form = await composeOvernightOats(page);
@@ -102,6 +66,50 @@ test('the nutrition per 100 g and per portion follows the recipe being composed'
   await expect(per100g).toHaveText(['389 kcal', '66.3 g', '0.9 g', '10.6 g', '6.9 g', '16.9 g']);
   await expect(perPortion).toHaveText(['156 kcal', '26.5 g', '0.4 g', '4.2 g', '2.8 g', '6.8 g']);
   await expect(form.getByText('One portion: 40 g', { exact: true })).toBeVisible();
+});
+
+test('no nutrition is shown while a weight or the portions are invalid', async ({ page }) => {
+  const form = await composeOvernightOats(page);
+  const oats = form.getByLabel('Rolled oats weight in grams');
+  const yogurt = form.getByLabel('Greek yogurt weight in grams');
+  const portions = form.getByLabel('Portions');
+  const values = form.getByRole('definition');
+  await expect(values).toHaveCount(12);
+
+  for (const [field, invalid, valid] of [
+    [oats, '', '80'],
+    [oats, '5001', '80'],
+    [yogurt, '-80', '150'],
+    [portions, '', '1'],
+    [portions, '1.5', '1'],
+  ] as const) {
+    await field.fill(invalid);
+    await expect(values).toHaveCount(0);
+    await expect(form.getByText(/^One portion/)).toHaveCount(0);
+    await field.fill(valid);
+    await expect(values).toHaveCount(12);
+  }
+});
+
+test('the nutrition is announced once the rider pauses', async ({ page }) => {
+  const form = await composeOvernightOats(page);
+  const announced = form.getByRole('status', { name: 'Recipe nutrition' });
+  await expect(announced).toHaveText('174 kcal per 100 g. One portion: 230 g, 400 kcal.');
+
+  // Every text the live region goes through while the rider types.
+  const texts = await announced.evaluateHandle((region) => {
+    const seen: string[] = [];
+    new MutationObserver(() => seen.push(region.textContent.trim())).observe(region, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    return seen;
+  });
+  await form.getByLabel('Portions').fill('');
+  await form.getByLabel('Portions').pressSequentially('10', { delay: 100 });
+  await expect(announced).toHaveText('174 kcal per 100 g. One portion: 23 g, 40 kcal.');
+  expect(await texts.jsonValue()).toEqual(['174 kcal per 100 g. One portion: 23 g, 40 kcal.']);
 });
 
 test('a recipe keeps its portions when it is edited, until the rider changes them', async ({

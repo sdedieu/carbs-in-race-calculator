@@ -1,48 +1,24 @@
-import { expect, Page, test } from '@playwright/test';
-import { openEverydayNutrition, useFoods } from './firestore-emulator';
+import { expect, test } from '@playwright/test';
+import {
+  holdFirestore,
+  openEverydayNutrition,
+  saveFood,
+  setWritesAllowed,
+  useFoods,
+} from './firestore-emulator';
+import {
+  composeOvernightOats,
+  createOvernightOats,
+  GREEK_YOGURT,
+  ROLLED_OATS,
+} from './overnight-oats';
 
 test.beforeEach(async ({ page }) => {
-  await useFoods(page, [
-    {
-      id: 'rolled-oats',
-      name: 'Rolled oats',
-      kind: 'cereal',
-      nutritionPer100g: {
-        calories: 389,
-        carbs: 66.3,
-        sugar: 0.9,
-        fiber: 10.6,
-        fat: 6.9,
-        protein: 16.9,
-      },
-    },
-    {
-      id: 'greek-yogurt',
-      name: 'Greek yogurt',
-      kind: 'dairy',
-      nutritionPer100g: { calories: 59, carbs: 3.6, sugar: 3.2, fat: 0.4, protein: 10.3 },
-    },
-  ]);
+  await useFoods(page, [ROLLED_OATS, GREEK_YOGURT]);
   await openEverydayNutrition(page);
 });
 
-async function createOvernightOats(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'New recipe' }).click();
-  const form = page.getByRole('form', { name: 'New recipe' });
-  await form.getByLabel('Recipe name').fill('Overnight oats');
-
-  for (const [search, food, grams] of [
-    ['oats', 'Rolled oats', '80'],
-    ['yogurt', 'Greek yogurt', '150'],
-  ]) {
-    await form.getByLabel('Search food').fill(search);
-    await form.getByRole('button', { name: `Add ${food}` }).click();
-    await form.getByLabel(`${food} weight in grams`).fill(grams);
-  }
-
-  await form.getByRole('button', { name: 'Save recipe' }).click();
-  await expect(form).toBeHidden();
-}
+test.afterEach(() => setWritesAllowed(true));
 
 test('a rider creates a recipe and adds it to their day plan like any food', async ({ page }) => {
   await createOvernightOats(page);
@@ -57,6 +33,21 @@ test('a rider creates a recipe and adds it to their day plan like any food', asy
   await expect(goals.getByText('6.1 g / 76 g', { exact: true })).toBeVisible();
   await expect(goals.getByText('5.5 g / 76 g', { exact: true })).toBeVisible();
   await expect(goals.getByText('58.4 g / 149.5–202 g', { exact: true })).toBeVisible();
+
+  // Energy, carbs, sugar, fiber, fat, protein per 100 g, then the total for the 230 g
+  const row = page.getByRole('listitem').filter({ has: recipeAmount });
+  await expect(row.getByRole('definition')).toHaveText([
+    '174 kcal',
+    '25.4 g',
+    '2.4 g',
+    '3.7 g',
+    '2.7 g',
+    '12.6 g',
+  ]);
+  await expect(row.getByText('400 kcal', { exact: true })).toBeVisible();
+  await expect(
+    row.getByText('58.4 g carbs · 29 g protein · 6.1 g fat', { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
 
@@ -123,4 +114,85 @@ test('a rider composes a recipe with the keyboard only', async ({ page }) => {
   await expect(form).toBeHidden();
   await expect(newRecipe).toBeFocused();
   await expect(page.getByLabel('Porridge amount in grams')).toBeVisible();
+});
+
+test('a new recipe uses the current catalogue values of a favorite ingredient', async ({
+  page,
+}) => {
+  await page.getByLabel('Search food').fill('oats');
+  const favorite = page.getByRole('button', { name: 'Favorite Rolled oats' });
+  await favorite.click();
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+  await saveFood({ ...ROLLED_OATS, nutritionPer100g: { calories: 500 } });
+
+  await createOvernightOats(page);
+  await page.getByLabel('Overnight oats amount in grams').fill('230');
+
+  // 80 g of oats at 500 kcal + 150 g of yogurt at 59 kcal
+  await expect(page.getByText('489 kcal / 1,890 kcal', { exact: true })).toBeVisible();
+});
+
+test('a recipe is saved as it was when the rider pressed Save', async ({ page }) => {
+  const form = await composeOvernightOats(page);
+  await form.getByLabel('Portions').fill('2');
+  const release = await holdFirestore(page);
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await form.getByLabel('Portions').fill('5');
+  release();
+
+  await expect(form).toBeHidden();
+  await expect(page.getByText('One portion: 115 g', { exact: true })).toBeVisible();
+});
+
+test('a recipe being saved cannot be cancelled', async ({ page }) => {
+  const form = await composeOvernightOats(page);
+  const save = form.getByRole('button', { name: 'Save recipe' });
+  const release = await holdFirestore(page);
+  await save.click();
+
+  await expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await expect(save).toBeFocused();
+  await form.getByRole('button', { name: 'Cancel' }).click({ force: true });
+  await expect(form).toBeVisible();
+
+  release();
+  await expect(form).toBeHidden();
+  await expect(page.getByLabel('Overnight oats amount in grams')).toBeVisible();
+});
+
+test('a save that fails says so, keeps the focus and can be tried again', async ({ page }) => {
+  const form = await composeOvernightOats(page);
+  await setWritesAllowed(false);
+  const save = form.getByRole('button', { name: 'Save recipe' });
+  await save.focus();
+  await page.keyboard.press('Enter');
+
+  const error = form.getByRole('alert').filter({ hasText: 'The recipe could not be saved.' });
+  await expect(error).toBeVisible();
+  await expect(save).toBeFocused();
+  await expect(save).toBeEnabled();
+
+  await setWritesAllowed(true);
+  await page.keyboard.press('Enter');
+  await expect(form).toBeHidden();
+});
+
+test('the foods found for a recipe are announced', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  const form = page.getByRole('form', { name: 'New recipe' });
+  const announced = form.getByRole('status', { name: 'Search results' });
+  await expect(announced).toHaveText('');
+
+  await form.getByLabel('Search food').fill('oats');
+  await expect(announced).toHaveText('1 food to add.');
+
+  const release = await holdFirestore(page);
+  await form.getByLabel('Search food').fill('tofu');
+  await expect(announced).toHaveText('Searching foods…');
+  release();
+  await expect(announced).toHaveText('No food found for “tofu”.');
+
+  await form.getByLabel('Search food').fill('');
+  await expect(announced).toHaveText('');
 });

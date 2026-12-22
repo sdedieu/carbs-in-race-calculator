@@ -1,15 +1,21 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import {
+  MissingIngredientsError,
   Nutrition,
   Product,
   ProductId,
   ProductQuantities,
+  Recipe,
+  RecipeDeletedError,
+  RecipeDraft,
+  RecipeIngredient,
   RecipeIngredientDraft,
   RecipeSummary,
 } from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
+  FirestoreError,
   collection,
   collectionData,
   setDoc,
@@ -62,7 +68,10 @@ export class ProductService {
 
   readonly search = signal<string>('');
   readonly debouncedSearch = debounced(this.search, 300);
-  readonly searchLowerCase = computed(() => this.debouncedSearch.value().toLocaleLowerCase());
+  /** Only typing is debounced: a cleared search applies at once. */
+  readonly searchLowerCase = computed(() =>
+    this.search() ? this.debouncedSearch.value().toLocaleLowerCase() : '',
+  );
 
   favoritesResource = rxResource({
     stream: () => {
@@ -230,31 +239,27 @@ export class ProductService {
   }
 
   /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
-  createRecipe(
-    name: string,
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): Promise<void> {
-    const recipe = this.toRecipeDocument(name, ingredients, portions);
+  async createRecipe(draft: RecipeDraft): Promise<void> {
+    const recipe = await this.toRecipeDocument(draft);
     const { id } = doc(collection(this.firestore, 'foods'));
     const batch = writeBatch(this.firestore);
     batch.set(doc(this.firestore, `foods/${id}`), recipe);
     batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
-    return batch.commit();
+    await batch.commit();
   }
 
   /** Replaces the recipe in the catalogue, and its copy in the favorites if it is one. */
-  async updateRecipe(
-    { id, isFavorite }: Product,
-    name: string,
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): Promise<void> {
-    const recipe = this.toRecipeDocument(name, ingredients, portions);
+  async updateRecipe({ id, isFavorite }: Recipe, draft: RecipeDraft): Promise<void> {
+    const recipe = await this.toRecipeDocument(draft);
     const batch = writeBatch(this.firestore);
-    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    // Unlike `set`, `update` is refused when the recipe no longer exists.
+    batch.update(doc(this.firestore, `foods/${id}`), { ...recipe });
     if (isFavorite) batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch (error) {
+      throw (error as FirestoreError).code === 'not-found' ? new RecipeDeletedError() : error;
+    }
     // Without a search running, nothing else refreshes the copy kept from an earlier one.
     this.products.update((products) =>
       products.map((product) =>
@@ -264,32 +269,37 @@ export class ProductService {
   }
 
   /** The ingredients of a recipe with their foods as they are in the catalogue now. */
-  loadRecipeIngredients(recipe: Product): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+  loadRecipeIngredients({ ingredients }: Recipe): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+    return this.readIngredients(ingredients);
+  }
+
+  private readIngredients(
+    ingredients: ReadonlyArray<RecipeIngredient>,
+  ): Promise<ReadonlyArray<RecipeIngredientDraft>> {
     return Promise.all(
-      (recipe.ingredients ?? []).map(async ({ foodId, foodName, grams }) => {
-        const food = await getDoc(doc(this.firestore, `foods/${foodId}`));
-        if (!food.exists()) throw new Error(`${foodName} is no longer in the catalogue`);
-        return { food: { ...food.data(), id: foodId, isFavorite: false } as Product, grams };
+      ingredients.map(async ({ foodId, foodName, grams }) => {
+        const snapshot = await getDoc(doc(this.firestore, `foods/${foodId}`));
+        const food = snapshot.exists()
+          ? ({ ...snapshot.data(), id: foodId, isFavorite: false } as Product)
+          : undefined;
+        return { foodId, foodName: food?.name ?? foodName, grams, food };
       }),
     );
   }
 
-  private toRecipeDocument(
-    name: string,
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): Omit<Product, 'id' | 'isFavorite'> {
-    const { nutritionPer100g, servingSuggestion } = this.summarizeRecipe(ingredients, portions);
+  /** Reads the ingredients afresh: the draft may hold outdated copies, from the favorites. */
+  private async toRecipeDocument(draft: RecipeDraft): Promise<Omit<Recipe, 'id' | 'isFavorite'>> {
+    const ingredients = await this.readIngredients(draft.ingredients);
+    const missing = ingredients.filter(({ food }) => !food);
+    if (missing.length) throw new MissingIngredientsError(missing.map(({ foodId }) => foodId));
+
+    const { nutritionPer100g, servingSuggestion } = this.summarizeRecipe({ ...draft, ingredients });
     return {
-      name,
+      name: draft.name,
       type: 'daily',
       kind: 'recipe',
-      ingredients: ingredients.map(({ food, grams }) => ({
-        foodId: food.id,
-        foodName: food.name,
-        grams,
-      })),
-      portions,
+      ingredients: ingredients.map(({ foodId, foodName, grams }) => ({ foodId, foodName, grams })),
+      portions: draft.portions,
       servingSuggestion,
       nutritionPer100g,
     };
@@ -305,13 +315,14 @@ export class ProductService {
     this.products.update((products) => products.filter((product) => product.id !== id));
   }
 
-  summarizeRecipe(
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): RecipeSummary {
+  /** Every ingredient must still have its food. */
+  summarizeRecipe({ ingredients, portions }: RecipeDraft): RecipeSummary {
     const totalGrams = ingredients.reduce((total, { grams }) => total + grams, 0);
     const total = ingredients
-      .map(({ food, grams }) => this.calculateNutritionForGrams(food, grams))
+      .map(({ foodId, food, grams }) => {
+        if (!food) throw new MissingIngredientsError([foodId]);
+        return this.calculateNutritionForGrams(food, grams);
+      })
       .reduce(addNutrition, EMPTY_NUTRITION);
     const portionGrams = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(
       totalGrams / portions,

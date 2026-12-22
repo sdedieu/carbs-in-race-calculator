@@ -95,9 +95,16 @@ export interface RecipeIngredient {
 }
 
 /** An ingredient while the recipe is being composed: its food is still needed for its nutrition. */
-export interface RecipeIngredientDraft {
-  readonly food: Product;
-  readonly grams: number;
+export interface RecipeIngredientDraft extends RecipeIngredient {
+  /** Undefined when the food is no longer in the catalogue. */
+  readonly food: Product | undefined;
+}
+
+/** What the rider enters to compose a recipe. */
+export interface RecipeDraft {
+  readonly name: string;
+  readonly ingredients: ReadonlyArray<RecipeIngredientDraft>;
+  readonly portions: number;
 }
 
 /** What a recipe's ingredients and portions amount to. */
@@ -122,10 +129,27 @@ export interface Product {
   readonly sourceUrl?: string;
   readonly nutritionPerServing?: Nutrition;
   readonly nutritionPer100g?: Nutrition;
-  /** Only on foods of kind `recipe`. */
-  readonly ingredients?: ReadonlyArray<RecipeIngredient>;
-  /** Only on foods of kind `recipe`: how many equal shares it makes. */
-  readonly portions?: number;
+}
+
+export interface Recipe extends Product {
+  readonly kind: 'recipe';
+  readonly ingredients: ReadonlyArray<RecipeIngredient>;
+  /** How many equal shares it makes. */
+  readonly portions: number;
+}
+
+export function isRecipe(product: Product): product is Recipe {
+  return product.kind === 'recipe';
+}
+
+/** The recipe to update is no longer in the catalogue. */
+export class RecipeDeletedError extends Error {}
+
+/** Some ingredients of the recipe to save are no longer in the catalogue. */
+export class MissingIngredientsError extends Error {
+  constructor(readonly foodIds: ReadonlyArray<ProductId>) {
+    super(`Not in the catalogue: ${foodIds.join(', ')}`);
+  }
 }
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;
