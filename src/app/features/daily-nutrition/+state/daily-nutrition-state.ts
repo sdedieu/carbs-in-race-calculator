@@ -155,6 +155,18 @@ export class DailyNutritionState {
     return this.productService.createRecipe(name, ingredients);
   }
 
+  updateRecipe(
+    recipe: Product,
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+  ): Promise<void> {
+    return this.productService.updateRecipe(recipe, name, ingredients);
+  }
+
+  loadRecipeIngredients(recipe: Product): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+    return this.productService.loadRecipeIngredients(recipe);
+  }
+
   async deleteRecipe(recipe: Product): Promise<void> {
     await this.productService.deleteRecipe(recipe);
     this.setQuantity(recipe.id, 0);

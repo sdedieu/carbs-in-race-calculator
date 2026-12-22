@@ -7,6 +7,7 @@ import {
   collectionData,
   setDoc,
   doc,
+  getDoc,
   query,
   deleteDoc,
   where,
@@ -115,7 +116,8 @@ export class ProductService {
     source: this.filteredProductsResource.value,
     computation: (products, previousValue) => [
       ...new Map(
-        [...(products ?? []), ...(previousValue?.value ?? [])].map((product) => [
+        // The last one wins: a fresh copy replaces the one kept from an earlier search.
+        [...(previousValue?.value ?? []), ...(products ?? [])].map((product) => [
           product.id,
           product,
         ]),
@@ -211,7 +213,49 @@ export class ProductService {
 
   /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
   createRecipe(name: string, ingredients: ReadonlyArray<RecipeIngredientDraft>): Promise<void> {
-    const recipe: Omit<Product, 'id' | 'isFavorite'> = {
+    const recipe = this.toRecipeDocument(name, ingredients);
+    const { id } = doc(collection(this.firestore, 'foods'));
+    const batch = writeBatch(this.firestore);
+    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    return batch.commit();
+  }
+
+  /** Replaces the recipe in the catalogue, and its copy in the favorites if it is one. */
+  async updateRecipe(
+    { id, isFavorite }: Product,
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+  ): Promise<void> {
+    const recipe = this.toRecipeDocument(name, ingredients);
+    const batch = writeBatch(this.firestore);
+    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    if (isFavorite) batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    await batch.commit();
+    // Without a search running, nothing else refreshes the copy kept from an earlier one.
+    this.products.update((products) =>
+      products.map((product) =>
+        product.id === id ? { ...recipe, id, isFavorite: false } : product,
+      ),
+    );
+  }
+
+  /** The ingredients of a recipe with their foods as they are in the catalogue now. */
+  loadRecipeIngredients(recipe: Product): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+    return Promise.all(
+      (recipe.ingredients ?? []).map(async ({ foodId, foodName, grams }) => {
+        const food = await getDoc(doc(this.firestore, `foods/${foodId}`));
+        if (!food.exists()) throw new Error(`${foodName} is no longer in the catalogue`);
+        return { food: { ...food.data(), id: foodId, isFavorite: false } as Product, grams };
+      }),
+    );
+  }
+
+  private toRecipeDocument(
+    name: string,
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+  ): Omit<Product, 'id' | 'isFavorite'> {
+    return {
       name,
       type: 'daily',
       kind: 'recipe',
@@ -222,11 +266,6 @@ export class ProductService {
       })),
       nutritionPer100g: this.calculateRecipeNutritionPer100g(ingredients),
     };
-    const { id } = doc(collection(this.firestore, 'foods'));
-    const batch = writeBatch(this.firestore);
-    batch.set(doc(this.firestore, `foods/${id}`), recipe);
-    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
-    return batch.commit();
   }
 
   /** Removes the recipe from the catalogue and from the favorites. */

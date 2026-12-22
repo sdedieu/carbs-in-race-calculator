@@ -188,8 +188,8 @@ const HOST_BINDINGS = { class: 'block' };
           </button>
         </div>
 
-        @if (composingRecipe()) {
-          <app-recipe-form (closed)="closeRecipeForm()" />
+        @if (recipeForm(); as form) {
+          <app-recipe-form [recipe]="form.recipe" (closed)="closeRecipeForm()" />
         } @else {
           <div class="mb-3 flex flex-wrap items-center gap-3">
             <app-food-search />
@@ -223,6 +223,7 @@ const HOST_BINDINGS = { class: 'block' };
                 [total]="row.total"
                 (quantityChange)="setQuantity(row.product.id, $event)"
                 (favoriteClicked)="favoriteClicked(row.product.id)"
+                (editClicked)="openRecipeForm(row.product)"
                 (deleteClicked)="deleteRecipe(row.product)"
               />
             }
@@ -237,7 +238,8 @@ export class DailyNutritionCalculatorComponent {
   private readonly injector = inject(Injector);
   private readonly newRecipeButton = viewChild<ElementRef<HTMLElement>>('newRecipeButton');
 
-  protected readonly composingRecipe = signal(false);
+  /** The open recipe form, with the recipe it edits if any. */
+  protected readonly recipeForm = signal<{ readonly recipe?: Product } | null>(null);
   protected readonly deleteFailed = signal(false);
 
   protected readonly filteredProducts = this.state.filteredProducts;
@@ -350,14 +352,14 @@ export class DailyNutritionCalculatorComponent {
     this.state.setQuantity(productId, value);
   }
 
-  protected openRecipeForm(): void {
+  protected openRecipeForm(recipe?: Product): void {
     this.state.setSearchTerm('');
-    this.composingRecipe.set(true);
+    this.recipeForm.set({ recipe });
   }
 
   protected closeRecipeForm(): void {
     this.state.setSearchTerm('');
-    this.composingRecipe.set(false);
+    this.recipeForm.set(null);
     this.focusNewRecipeButton();
   }
 
