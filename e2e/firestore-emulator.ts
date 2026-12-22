@@ -1,7 +1,8 @@
 import { expect, Page } from '@playwright/test';
 import type { Nutrition, Product } from '../src/app/services/product.model';
 
-const DOCUMENTS_PATH = 'projects/demo-carbs-e2e/databases/(default)/documents';
+const PROJECT_ID = 'demo-carbs-e2e';
+const DOCUMENTS_PATH = `projects/${PROJECT_ID}/databases/(default)/documents`;
 const EMULATOR_URL = 'http://127.0.0.1:8080';
 
 const NO_NUTRITION: Nutrition = {
@@ -52,19 +53,63 @@ export async function saveFood(food: SeedFood): Promise<void> {
   });
 }
 
+/** Deletes a food from the catalogue only, as if someone else had. */
+export async function deleteFood(name: string): Promise<void> {
+  const { documents } = (await send('GET', `/v1/${DOCUMENTS_PATH}/foods`)) as {
+    documents: { name: string; fields: { name: { stringValue: string } } }[];
+  };
+  const food = documents.find(({ fields }) => fields.name.stringValue === name);
+  if (!food) throw new Error(`No food named ${name}`);
+  await send('DELETE', `/v1/${food.name}`);
+}
+
+/** Waits for a favorite to be stored: the page shows it before, and a reload would lose it. */
+export async function waitForStoredFavorite(id: string): Promise<void> {
+  await expect(() => send('GET', `/v1/${DOCUMENTS_PATH}/users/me/favorites/${id}`)).toPass({
+    timeout: 5_000,
+  });
+}
+
+/** Makes Firestore refuse, or accept again, what the page writes. */
+export async function setWritesAllowed(allowed: boolean): Promise<void> {
+  const content = `
+    rules_version = '2';
+    service cloud.firestore {
+      match /databases/{database}/documents {
+        match /{document=**} { allow read; allow write: if ${allowed}; }
+      }
+    }`;
+  await send('PUT', `/emulator/v1/projects/${PROJECT_ID}:securityRules`, {
+    rules: { files: [{ name: 'firestore.rules', content }] },
+  });
+}
+
+/** Holds what the page sends to Firestore from now on, until the returned function is called. */
+export async function holdFirestore(page: Page): Promise<() => void> {
+  let release = (): void => undefined;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${EMULATOR_URL}/**`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
+
 export async function openEverydayNutrition(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Everyday nutrition' }).click();
   await expect(page.getByRole('heading', { name: 'Daily fuel calculator' })).toBeVisible();
 }
 
-async function send(method: string, path: string, body?: object): Promise<void> {
+async function send(method: string, path: string, body?: object): Promise<unknown> {
   const response = await fetch(EMULATOR_URL + path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    // `owner` is the emulator's administrator, not subject to its rules.
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
     body: body && JSON.stringify(body),
   });
   if (!response.ok) {
     throw new Error(`Firestore emulator: ${method} ${path} -> ${await response.text()}`);
   }
+  return response.json();
 }

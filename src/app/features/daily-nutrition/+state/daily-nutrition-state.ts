@@ -5,6 +5,8 @@ import {
   Product,
   ProductId,
   ProductQuantities,
+  Recipe,
+  RecipeDraft,
   RecipeIngredientDraft,
   RecipeSummary,
 } from '../../../services/product.model';
@@ -156,31 +158,19 @@ export class DailyNutritionState {
     return this.productService.isNameTaken(name, exceptId);
   }
 
-  summarizeRecipe(
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): RecipeSummary {
-    return this.productService.summarizeRecipe(ingredients, portions);
+  summarizeRecipe(draft: RecipeDraft): RecipeSummary {
+    return this.productService.summarizeRecipe(draft);
   }
 
-  createRecipe(
-    name: string,
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): Promise<void> {
-    return this.productService.createRecipe(name, ingredients, portions);
+  createRecipe(draft: RecipeDraft): Promise<void> {
+    return this.productService.createRecipe(draft);
   }
 
-  updateRecipe(
-    recipe: Product,
-    name: string,
-    ingredients: ReadonlyArray<RecipeIngredientDraft>,
-    portions: number,
-  ): Promise<void> {
-    return this.productService.updateRecipe(recipe, name, ingredients, portions);
+  updateRecipe(recipe: Recipe, draft: RecipeDraft): Promise<void> {
+    return this.productService.updateRecipe(recipe, draft);
   }
 
-  loadRecipeIngredients(recipe: Product): Promise<ReadonlyArray<RecipeIngredientDraft>> {
+  loadRecipeIngredients(recipe: Recipe): Promise<ReadonlyArray<RecipeIngredientDraft>> {
     return this.productService.loadRecipeIngredients(recipe);
   }
 

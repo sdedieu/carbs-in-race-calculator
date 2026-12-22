@@ -4,34 +4,36 @@ import { Nutrition } from '../../services/product.model';
 @Component({
   selector: 'app-nutrition-values',
   host: {
-    class: 'grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 text-sm sm:grid-cols-6',
+    class: 'block min-w-0',
     '[attr.data-test]': '"per-100g-values"',
   },
   template: `
-    <div>
-      <dt class="font-bold text-stone-500">Energy</dt>
-      <dd class="font-black">{{ labels().calories }}</dd>
-    </div>
-    <div>
-      <dt class="font-bold text-stone-500">Carbs</dt>
-      <dd class="font-black">{{ labels().carbs }}</dd>
-    </div>
-    <div>
-      <dt class="font-bold text-stone-500">Sugar</dt>
-      <dd class="font-black">{{ labels().sugar }}</dd>
-    </div>
-    <div>
-      <dt class="font-bold text-stone-500">Fiber</dt>
-      <dd class="font-black">{{ labels().fiber }}</dd>
-    </div>
-    <div>
-      <dt class="font-bold text-stone-500">Fat</dt>
-      <dd class="font-black">{{ labels().fat }}</dd>
-    </div>
-    <div>
-      <dt class="font-bold text-stone-500">Protein</dt>
-      <dd class="font-black">{{ labels().protein }}</dd>
-    </div>
+    <dl class="grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 text-sm sm:grid-cols-6">
+      <div>
+        <dt class="font-bold text-stone-500">Energy</dt>
+        <dd class="font-black">{{ labels().calories }}</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-stone-500">Carbs</dt>
+        <dd class="font-black">{{ labels().carbs }}</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-stone-500">Sugar</dt>
+        <dd class="font-black">{{ labels().sugar }}</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-stone-500">Fiber</dt>
+        <dd class="font-black">{{ labels().fiber }}</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-stone-500">Fat</dt>
+        <dd class="font-black">{{ labels().fat }}</dd>
+      </div>
+      <div>
+        <dt class="font-bold text-stone-500">Protein</dt>
+        <dd class="font-black">{{ labels().protein }}</dd>
+      </div>
+    </dl>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

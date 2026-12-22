@@ -8,8 +8,9 @@ import {
   Injector,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
-import { Nutrition, Product, ProductId } from '../../services/product.model';
+import { Nutrition, Product, ProductId, Recipe } from '../../services/product.model';
 import { TargetStatusCardComponent } from '../../shared/ui/target-status-card.component';
 import { DailyNutritionState, DailyNutritionStatus } from './+state/daily-nutrition-state';
 import { DailyFoodRowComponent } from './daily-food-row.component';
@@ -223,8 +224,8 @@ const HOST_BINDINGS = { class: 'block' };
                 [total]="row.total"
                 (quantityChange)="setQuantity(row.product.id, $event)"
                 (favoriteClicked)="favoriteClicked(row.product.id)"
-                (editClicked)="openRecipeForm(row.product)"
-                (deleteClicked)="deleteRecipe(row.product)"
+                (editClicked)="openRecipeForm($event)"
+                (deleteClicked)="deleteRecipe($event)"
               />
             }
           </div>
@@ -237,9 +238,10 @@ export class DailyNutritionCalculatorComponent {
   protected readonly state = inject(DailyNutritionState);
   private readonly injector = inject(Injector);
   private readonly newRecipeButton = viewChild<ElementRef<HTMLElement>>('newRecipeButton');
+  private readonly foodRows = viewChildren(DailyFoodRowComponent);
 
   /** The open recipe form, with the recipe it edits if any. */
-  protected readonly recipeForm = signal<{ readonly recipe?: Product } | null>(null);
+  protected readonly recipeForm = signal<{ readonly recipe?: Recipe } | null>(null);
   protected readonly deleteFailed = signal(false);
 
   protected readonly filteredProducts = this.state.filteredProducts;
@@ -352,18 +354,26 @@ export class DailyNutritionCalculatorComponent {
     this.state.setQuantity(productId, value);
   }
 
-  protected openRecipeForm(recipe?: Product): void {
+  protected openRecipeForm(recipe?: Recipe): void {
     this.state.setSearchTerm('');
     this.recipeForm.set({ recipe });
   }
 
   protected closeRecipeForm(): void {
+    const edited = this.recipeForm()?.recipe;
     this.state.setSearchTerm('');
     this.recipeForm.set(null);
-    this.focusNewRecipeButton();
+    afterNextRender(
+      () => {
+        const row = this.foodRows().find((row) => row.product().id === edited?.id);
+        if (row) row.focusEditButton();
+        else this.newRecipeButton()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
-  protected async deleteRecipe(recipe: Product): Promise<void> {
+  protected async deleteRecipe(recipe: Recipe): Promise<void> {
     if (!confirm(`Delete the recipe "${recipe.name}"? This cannot be undone.`)) return;
 
     this.deleteFailed.set(false);

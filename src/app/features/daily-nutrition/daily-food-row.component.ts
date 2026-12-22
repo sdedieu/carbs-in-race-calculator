@@ -1,5 +1,13 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { Nutrition, Product } from '../../services/product.model';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
+import { isRecipe, Nutrition, Product, Recipe } from '../../services/product.model';
 import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { NutritionTotalAmountsCardComponent } from '../../shared/ui/nutrition-total-amounts-card.component';
 import { TitleCasePipe } from '@angular/common';
@@ -47,21 +55,22 @@ const HOST_BINDINGS = { class: 'block min-w-0' };
           <small class="mt-1 block text-sm font-semibold text-stone-500">
             {{ product().servingSuggestion }}
           </small>
-          @if (product().kind === 'recipe') {
+          @if (recipe(); as recipe) {
             <div class="mt-2 flex flex-wrap gap-2">
               <button
+                #editButton
                 class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-bold text-stone-900 hover:border-emerald-700/45 hover:bg-emerald-50"
                 type="button"
-                [attr.aria-label]="'Edit ' + product().name"
-                (click)="editClicked.emit()"
+                [attr.aria-label]="'Edit ' + recipe.name"
+                (click)="editClicked.emit(recipe)"
               >
                 Edit
               </button>
               <button
                 class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-bold text-stone-900 hover:border-red-700/45 hover:bg-red-50"
                 type="button"
-                [attr.aria-label]="'Delete ' + product().name"
-                (click)="deleteClicked.emit()"
+                [attr.aria-label]="'Delete ' + recipe.name"
+                (click)="deleteClicked.emit(recipe)"
               >
                 Delete
               </button>
@@ -102,8 +111,19 @@ export class DailyFoodRowComponent {
   readonly total = input.required<Nutrition>();
   readonly quantityChange = output<string>();
   readonly favoriteClicked = output<void>();
-  readonly editClicked = output<void>();
-  readonly deleteClicked = output<void>();
+  readonly editClicked = output<Recipe>();
+  readonly deleteClicked = output<Recipe>();
+
+  private readonly editButton = viewChild<ElementRef<HTMLElement>>('editButton');
+
+  protected readonly recipe = computed(() => {
+    const product = this.product();
+    return isRecipe(product) ? product : undefined;
+  });
+
+  focusEditButton(): void {
+    this.editButton()?.nativeElement.focus();
+  }
 
   protected emitFavoriteClicked() {
     this.favoriteClicked.emit();

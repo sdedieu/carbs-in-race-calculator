@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  debounced,
   ElementRef,
   inject,
   Injector,
@@ -14,12 +15,29 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { Product, ProductId, RecipeIngredientDraft } from '../../services/product.model';
+import {
+  isRecipe,
+  MissingIngredientsError,
+  Nutrition,
+  Product,
+  ProductId,
+  Recipe,
+  RecipeDeletedError,
+  RecipeDraft,
+  RecipeIngredientDraft,
+} from '../../services/product.model';
 import { DailyNutritionState } from './+state/daily-nutrition-state';
 import { NutritionValuesComponent } from '../../shared/ui/nutrition-values';
 import { FoodSearchComponent } from './food-search.component';
 
 const DEFAULT_INGREDIENT_GRAMS = 100;
+/** How long the rider must pause for the nutrition to be announced. */
+const ANNOUNCEMENT_DELAY_MS = 1000;
+
+// A field that is empty or holds no number is NaN, hence invalid.
+const isValidWeight = (grams: number) => grams >= 1 && grams <= 5000;
+const isValidPortions = (portions: number) =>
+  Number.isInteger(portions) && portions >= 1 && portions <= 100;
 
 /** Why the last save was refused, by field at fault. */
 interface RecipeErrors {
@@ -79,10 +97,11 @@ interface RecipeErrors {
           </p>
         }
 
+        <!-- Number fields bind the value attribute: the property would erase a half-typed number. -->
         <ul class="grid gap-2" aria-labelledby="recipe-ingredients-title">
-          @for (ingredient of ingredients(); track ingredient.food.id) {
+          @for (ingredient of ingredients(); track ingredient.foodId) {
             <li class="flex flex-wrap items-center gap-3">
-              <span class="min-w-40 font-bold">{{ ingredient.food.name }}</span>
+              <span class="min-w-40 font-bold">{{ ingredient.foodName }}</span>
               <input
                 #gramsInput
                 class="min-h-11 w-28 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
@@ -91,26 +110,40 @@ interface RecipeErrors {
                 max="5000"
                 step="any"
                 required
-                [attr.aria-label]="ingredient.food.name + ' weight in grams'"
-                [attr.aria-invalid]="errors().weights?.includes(ingredient.food.id) ? true : null"
+                [attr.aria-label]="ingredient.foodName + ' weight in grams'"
+                [attr.aria-invalid]="errors().weights?.includes(ingredient.foodId) ? true : null"
                 [attr.aria-describedby]="
-                  errors().weights?.includes(ingredient.food.id)
+                  errors().weights?.includes(ingredient.foodId)
                     ? 'recipe-weight-error-' + $index
                     : null
                 "
-                [value]="ingredient.grams"
+                [attr.value]="ingredient.grams"
                 (input)="setGrams($index, gramsInput.valueAsNumber)"
               />
               <span aria-hidden="true">g</span>
               <button
+                #removeButton
                 class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-bold text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
                 type="button"
-                [attr.aria-label]="'Remove ' + ingredient.food.name"
+                [attr.aria-label]="'Remove ' + ingredient.foodName"
+                [attr.aria-describedby]="
+                  ingredient.food ? null : 'recipe-missing-ingredient-' + $index
+                "
                 (click)="removeIngredient($index)"
               >
                 Remove
               </button>
-              @if (errors().weights?.includes(ingredient.food.id)) {
+              @if (!ingredient.food) {
+                <p
+                  [id]="'recipe-missing-ingredient-' + $index"
+                  class="w-full font-bold text-red-700"
+                  role="alert"
+                >
+                  {{ ingredient.foodName }} is no longer in the catalogue. Remove it to save the
+                  recipe.
+                </p>
+              }
+              @if (errors().weights?.includes(ingredient.foodId)) {
                 <p
                   [id]="'recipe-weight-error-' + $index"
                   class="w-full font-bold text-red-700"
@@ -139,6 +172,9 @@ interface RecipeErrors {
             </li>
           }
         </ul>
+        <p class="text-sm font-semibold text-stone-600" role="status" aria-label="Search results">
+          {{ searchStatus() }}
+        </p>
       </section>
 
       <label class="grid w-fit gap-2 text-sm font-bold text-stone-600">
@@ -153,7 +189,7 @@ interface RecipeErrors {
           required
           [attr.aria-invalid]="errors().portions ? true : null"
           [attr.aria-describedby]="errors().portions ? 'recipe-portions-error' : null"
-          [value]="portions()"
+          [attr.value]="portions()"
           (input)="setPortions(portionsInput.valueAsNumber)"
         />
       </label>
@@ -175,27 +211,31 @@ interface RecipeErrors {
         <p class="text-sm font-semibold text-stone-600">{{ summary.servingSuggestion }}</p>
       }
 
+      <p class="sr-only" role="status" aria-label="Recipe nutrition">
+        {{ announcedSummary.value() }}
+      </p>
+
       <p class="font-bold text-red-700" role="alert">
         @if (savedIngredients.error()) {
           The ingredients of this recipe could not be loaded. Close the form and try again.
         }
-        @if (saveFailed()) {
-          The recipe could not be saved. Please try again.
-        }
+        {{ saveError() }}
       </p>
 
+      <!-- aria-disabled rather than disabled, which would drop the focus during a save. -->
       <div class="flex flex-wrap gap-3">
         <button
-          class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 disabled:bg-stone-200 disabled:text-stone-600"
+          class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 aria-disabled:bg-stone-200 aria-disabled:text-stone-600"
           type="submit"
-          [disabled]="saving() || awaitingIngredients()"
+          [attr.aria-disabled]="saving() || awaitingIngredients()"
         >
           Save recipe
         </button>
         <button
-          class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
+          class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50 aria-disabled:bg-stone-200 aria-disabled:text-stone-600"
           type="button"
-          (click)="closed.emit()"
+          [attr.aria-disabled]="saving()"
+          (click)="cancel()"
         >
           Cancel
         </button>
@@ -209,13 +249,13 @@ export class RecipeFormComponent {
   private readonly nameInput = viewChild.required<ElementRef<HTMLElement>>('nameInput');
   private readonly ingredientsTitle =
     viewChild.required<ElementRef<HTMLElement>>('ingredientsTitle');
-
   private readonly portionsInput =
     viewChild.required<ElementRef<HTMLInputElement>>('portionsInput');
   private readonly gramsInputs = viewChildren<ElementRef<HTMLInputElement>>('gramsInput');
+  private readonly removeButtons = viewChildren<ElementRef<HTMLElement>>('removeButton');
 
   /** The recipe to edit; none to create one. */
-  readonly recipe = input<Product>();
+  readonly recipe = input<Recipe>();
 
   /** The rider saved or cancelled. */
   readonly closed = output<void>();
@@ -232,22 +272,50 @@ export class RecipeFormComponent {
   protected readonly foods = computed(() =>
     this.awaitingIngredients()
       ? []
-      : this.state.filteredProducts().filter(({ kind }) => kind !== 'recipe'),
+      : this.state.filteredProducts().filter((food) => !isRecipe(food)),
   );
+  protected readonly searchStatus = computed(() => {
+    const search = this.state.searchSignal().trim();
+    if (!search || this.awaitingIngredients()) return '';
+    const isPending =
+      this.state.isLoading() ||
+      this.state.searchLowerCase() !== this.state.searchSignal().toLocaleLowerCase();
+    if (isPending) return 'Searching foods…';
+    const count = this.foods().length;
+    if (!count) return `No food found for “${search}”.`;
+    return count === 1 ? '1 food to add.' : `${count} foods to add.`;
+  });
   protected readonly name = linkedSignal(() => this.recipe()?.name ?? '');
   protected readonly ingredients = linkedSignal<ReadonlyArray<RecipeIngredientDraft>>(() =>
     this.savedIngredients.hasValue() ? this.savedIngredients.value() : [],
   );
   protected readonly portions = linkedSignal(() => this.recipe()?.portions ?? 1);
-  /** Undefined while the weights or the portions being typed cannot be divided. */
-  protected readonly summary = computed(() =>
-    this.portions() >= 1 && this.ingredients().some(({ grams }) => grams > 0)
-      ? this.state.summarizeRecipe(this.ingredients(), this.portions())
-      : undefined,
-  );
+  private readonly draft = computed<RecipeDraft>(() => ({
+    name: this.name().trim(),
+    ingredients: this.ingredients(),
+    portions: this.portions(),
+  }));
+  /** Undefined while the recipe has no ingredient, or one of its values is invalid. */
+  protected readonly summary = computed(() => {
+    const draft = this.draft();
+    return draft.ingredients.length &&
+      draft.ingredients.every(({ food, grams }) => food && isValidWeight(grams)) &&
+      isValidPortions(draft.portions)
+      ? this.state.summarizeRecipe(draft)
+      : undefined;
+  });
+  /** The gist of the summary, for screen readers, once the rider stops changing it. */
+  protected readonly announcedSummary = debounced(() => {
+    const summary = this.summary();
+    if (!summary) return '';
+    const { nutritionPer100g, nutritionPerPortion, servingSuggestion } = summary;
+    const kcal = ({ calories }: Nutrition) =>
+      `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(calories)} kcal`;
+    return `${kcal(nutritionPer100g)} per 100 g. ${servingSuggestion}, ${kcal(nutritionPerPortion)}.`;
+  }, ANNOUNCEMENT_DELAY_MS);
   protected readonly errors = signal<RecipeErrors>({});
   protected readonly saving = signal(false);
-  protected readonly saveFailed = signal(false);
+  protected readonly saveError = signal('');
 
   constructor() {
     afterNextRender(() => this.nameInput().nativeElement.focus());
@@ -261,11 +329,11 @@ export class RecipeFormComponent {
   protected addIngredient(food: Product): void {
     this.clearError('ingredients');
     // An ingredient already there keeps its weight, focused for the rider to update it.
-    const index = this.ingredients().findIndex((ingredient) => ingredient.food.id === food.id);
+    const index = this.ingredients().findIndex((ingredient) => ingredient.foodId === food.id);
     if (index < 0) {
       this.ingredients.update((ingredients) => [
         ...ingredients,
-        { food, grams: DEFAULT_INGREDIENT_GRAMS },
+        { foodId: food.id, foodName: food.name, grams: DEFAULT_INGREDIENT_GRAMS, food },
       ]);
     }
     this.focusAfterRender(() => this.gramsInputs().at(index));
@@ -273,8 +341,6 @@ export class RecipeFormComponent {
 
   protected setGrams(index: number, grams: number): void {
     this.clearWeightError(index);
-    // An emptied field is NaN: save() refuses it from the field's own validity.
-    if (Number.isNaN(grams)) return;
     this.ingredients.update((ingredients) =>
       ingredients.map((ingredient, i) => (i === index ? { ...ingredient, grams } : ingredient)),
     );
@@ -282,8 +348,7 @@ export class RecipeFormComponent {
 
   protected setPortions(portions: number): void {
     this.clearError('portions');
-    // As for grams, save() refuses an emptied field.
-    if (!Number.isNaN(portions)) this.portions.set(portions);
+    this.portions.set(portions);
   }
 
   protected removeIngredient(index: number): void {
@@ -292,34 +357,49 @@ export class RecipeFormComponent {
     this.ingredientsTitle().nativeElement.focus();
   }
 
+  protected cancel(): void {
+    // Closing would not stop the save.
+    if (!this.saving()) this.closed.emit();
+  }
+
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.saving()) return;
-    const name = this.name().trim();
-    const ingredients = this.ingredients();
+    if (this.saving() || this.awaitingIngredients()) return;
+    // Taken once: the rider can still type while the recipe is being saved.
+    const draft = this.draft();
+    const { name, ingredients, portions } = draft;
 
-    const invalidWeights = this.gramsInputs().map((input) => !input.nativeElement.validity.valid);
     const errors: RecipeErrors = {
       name: name ? undefined : 'Give the recipe a name.',
       ingredients: ingredients.length ? undefined : 'Add at least one ingredient.',
-      weights: ingredients.filter((_, i) => invalidWeights[i]).map(({ food }) => food.id),
-      portions: this.portionsInput().nativeElement.validity.valid
+      weights: ingredients.filter(({ grams }) => !isValidWeight(grams)).map(({ foodId }) => foodId),
+      portions: isValidPortions(portions)
         ? undefined
         : 'Enter a whole number of portions from 1 to 100.',
     };
+    const isIngredientMissing = ingredients.some(({ food }) => !food);
     this.errors.set(errors);
-    if (errors.name || errors.ingredients || errors.weights?.length || errors.portions) {
+    this.saveError.set('');
+    if (
+      errors.name ||
+      errors.ingredients ||
+      isIngredientMissing ||
+      errors.weights?.length ||
+      errors.portions
+    ) {
       this.focusAfterRender(() => {
         if (errors.name) return this.nameInput();
         if (errors.ingredients) return this.ingredientsTitle();
-        if (errors.weights?.length) return this.gramsInputs()[invalidWeights.indexOf(true)];
+        if (isIngredientMissing) return this.missingIngredientButton();
+        if (errors.weights?.length) {
+          return this.gramsInputs()[ingredients.findIndex(({ grams }) => !isValidWeight(grams))];
+        }
         return this.portionsInput();
       });
       return;
     }
 
     this.saving.set(true);
-    this.saveFailed.set(false);
     try {
       const recipe = this.recipe();
       if (await this.state.isFoodNameTaken(name, recipe?.id)) {
@@ -327,19 +407,36 @@ export class RecipeFormComponent {
         this.focusAfterRender(() => this.nameInput());
         return;
       }
-      await (recipe
-        ? this.state.updateRecipe(recipe, name, ingredients, this.portions())
-        : this.state.createRecipe(name, ingredients, this.portions()));
+      await (recipe ? this.state.updateRecipe(recipe, draft) : this.state.createRecipe(draft));
       this.closed.emit();
-    } catch {
-      this.saveFailed.set(true);
+    } catch (error) {
+      if (error instanceof MissingIngredientsError) {
+        this.ingredients.update((ingredients) =>
+          ingredients.map((ingredient) =>
+            error.foodIds.includes(ingredient.foodId)
+              ? { ...ingredient, food: undefined }
+              : ingredient,
+          ),
+        );
+        this.focusAfterRender(() => this.missingIngredientButton());
+      } else {
+        this.saveError.set(
+          error instanceof RecipeDeletedError
+            ? 'This recipe was deleted, so it cannot be saved. Cancel, then create it again if you still need it.'
+            : 'The recipe could not be saved. Please try again.',
+        );
+      }
     } finally {
       this.saving.set(false);
     }
   }
 
+  private missingIngredientButton(): ElementRef<HTMLElement> | undefined {
+    return this.removeButtons()[this.ingredients().findIndex(({ food }) => !food)];
+  }
+
   private clearWeightError(index: number): void {
-    const id = this.ingredients()[index].food.id;
+    const id = this.ingredients()[index].foodId;
     this.errors.update((errors) => ({
       ...errors,
       weights: errors.weights?.filter((weightId) => weightId !== id),

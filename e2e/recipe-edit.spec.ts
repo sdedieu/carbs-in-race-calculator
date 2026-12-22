@@ -1,43 +1,12 @@
-import { expect, Page, test } from '@playwright/test';
-import { openEverydayNutrition, saveFood, SeedFood, useFoods } from './firestore-emulator';
-
-const ROLLED_OATS: SeedFood = {
-  id: 'rolled-oats',
-  name: 'Rolled oats',
-  kind: 'cereal',
-  nutritionPer100g: { calories: 389, carbs: 66.3, sugar: 0.9, fat: 6.9, protein: 16.9 },
-};
-const GREEK_YOGURT: SeedFood = {
-  id: 'greek-yogurt',
-  name: 'Greek yogurt',
-  kind: 'dairy',
-  nutritionPer100g: { calories: 59, carbs: 3.6, sugar: 3.2, fat: 0.4, protein: 10.3 },
-};
+import { expect, test } from '@playwright/test';
+import { deleteFood, openEverydayNutrition, saveFood, useFoods } from './firestore-emulator';
+import { createOvernightOats, GREEK_YOGURT, ROLLED_OATS } from './overnight-oats';
 
 test.beforeEach(async ({ page }) => {
   await useFoods(page, [ROLLED_OATS, GREEK_YOGURT]);
   await openEverydayNutrition(page);
   await createOvernightOats(page);
 });
-
-/** 80 g of oats + 150 g of yogurt. */
-async function createOvernightOats(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'New recipe' }).click();
-  const form = page.getByRole('form', { name: 'New recipe' });
-  await form.getByLabel('Recipe name').fill('Overnight oats');
-
-  for (const [search, food, grams] of [
-    ['oats', 'Rolled oats', '80'],
-    ['yogurt', 'Greek yogurt', '150'],
-  ]) {
-    await form.getByLabel('Search food').fill(search);
-    await form.getByRole('button', { name: `Add ${food}` }).click();
-    await form.getByLabel(`${food} weight in grams`).fill(grams);
-  }
-
-  await form.getByRole('button', { name: 'Save recipe' }).click();
-  await expect(form).toBeHidden();
-}
 
 test('the day plan follows an edited recipe for the same amount', async ({ page }) => {
   const goals = page.getByRole('region', { name: 'Daily macro goals' });
@@ -118,4 +87,66 @@ test('only recipes can be edited, and cancelling changes nothing', async ({ page
 
   await expect(page.getByLabel('Overnight oats amount in grams')).toBeVisible();
   await expect(page.getByLabel('Bircher amount in grams')).toBeHidden();
+});
+
+test('closing an edit returns the focus to the Edit button of the recipe', async ({ page }) => {
+  const form = page.getByRole('form', { name: 'Edit recipe' });
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await form.getByLabel('Search food').fill('yogurt');
+  await expect(form.getByRole('button', { name: 'Add Greek yogurt' })).toBeVisible();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Edit Overnight oats' })).toBeFocused();
+
+  // Renamed, the recipe moves up the library: its button must keep the focus.
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await form.getByLabel('Recipe name').fill('Bircher');
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(page.getByRole('button', { name: 'Edit Bircher' })).toBeFocused();
+});
+
+test('a recipe deleted in the meantime is not saved again', async ({ page }) => {
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  const form = page.getByRole('form', { name: 'Edit recipe' });
+  await expect(form.getByLabel('Rolled oats weight in grams')).toHaveValue('80');
+  await deleteFood('Overnight oats');
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+
+  await expect(
+    form.getByRole('alert').filter({ hasText: 'This recipe was deleted' }),
+  ).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Save recipe' })).toBeFocused();
+});
+
+test('an ingredient that left the catalogue is named and must be removed to save', async ({
+  page,
+}) => {
+  await deleteFood('Greek yogurt');
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  const form = page.getByRole('form', { name: 'Edit recipe' });
+  const message = 'Greek yogurt is no longer in the catalogue. Remove it to save the recipe.';
+  const remove = form.getByRole('button', { name: 'Remove Greek yogurt' });
+
+  await expect(form.getByRole('alert').filter({ hasText: message })).toBeVisible();
+  await expect(form.getByLabel('Rolled oats weight in grams')).toHaveValue('80');
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(remove).toBeFocused();
+  await expect(remove).toHaveAccessibleDescription(message);
+
+  await remove.click();
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText('One portion: 80 g', { exact: true })).toBeVisible();
+});
+
+test('an ingredient that leaves the catalogue during the edit is refused too', async ({ page }) => {
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  const form = page.getByRole('form', { name: 'Edit recipe' });
+  await expect(form.getByLabel('Greek yogurt weight in grams')).toHaveValue('150');
+  await deleteFood('Greek yogurt');
+  await form.getByRole('button', { name: 'Save recipe' }).click();
+
+  await expect(
+    form.getByRole('alert').filter({ hasText: 'Greek yogurt is no longer in the catalogue.' }),
+  ).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Remove Greek yogurt' })).toBeFocused();
 });

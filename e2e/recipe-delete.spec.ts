@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openEverydayNutrition, useFoods } from './firestore-emulator';
+import { openEverydayNutrition, useFoods, waitForStoredFavorite } from './firestore-emulator';
 
 test.beforeEach(async ({ page }) => {
   await useFoods(page, [
@@ -30,6 +30,7 @@ test('a deleted recipe leaves the day plan, the favorites and the food search', 
   const favorite = page.getByRole('button', { name: 'Favorite Overnight oats' });
   await favorite.click();
   await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+  await waitForStoredFavorite('overnight-oats');
   await page.reload();
   await page.getByRole('button', { name: 'Everyday nutrition' }).click();
   await recipeAmount(page).fill('150');
