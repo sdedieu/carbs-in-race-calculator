@@ -67,7 +67,8 @@ export type ProductKind =
   | 'solid'
   | 'sugar'
   | 'vegetable'
-  | 'fish';
+  | 'fish'
+  | 'recipe';
 
 export interface Nutrition {
   readonly calories: number;
@@ -86,6 +87,19 @@ export interface Nutrition {
 
 export type NutritionType = 'calories' | 'carbs' | 'fat' | 'sugar' | 'protein';
 
+/** A food and its weight, as kept in a recipe document. */
+export interface RecipeIngredient {
+  readonly foodId: ProductId;
+  readonly foodName: string;
+  readonly grams: number;
+}
+
+/** An ingredient while the recipe is being composed: its food is still needed for its nutrition. */
+export interface RecipeIngredientDraft {
+  readonly food: Product;
+  readonly grams: number;
+}
+
 export interface Product {
   readonly id: ProductId;
   readonly name: string;
@@ -100,6 +114,8 @@ export interface Product {
   readonly sourceUrl?: string;
   readonly nutritionPerServing?: Nutrition;
   readonly nutritionPer100g?: Nutrition;
+  /** Only on foods of kind `recipe`. */
+  readonly ingredients?: ReadonlyArray<RecipeIngredient>;
 }
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;

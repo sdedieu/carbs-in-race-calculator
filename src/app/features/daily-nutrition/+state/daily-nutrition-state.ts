@@ -5,8 +5,9 @@ import {
   Product,
   ProductId,
   ProductQuantities,
+  RecipeIngredientDraft,
 } from '../../../services/product.model';
-import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { addNutrition, EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
 
 export interface DailyNutritionGoals {
   readonly calorieMinimum: number;
@@ -78,7 +79,7 @@ export class DailyNutritionState {
 
   readonly totals = computed<Nutrition>(() => {
     return this.products().reduce(
-      (total, product) => this.addNutrition(total, this.selectedNutrition(product)),
+      (total, product) => addNutrition(total, this.selectedNutrition(product)),
       { ...EMPTY_NUTRITION },
     );
   });
@@ -150,29 +151,16 @@ export class DailyNutritionState {
     this.quantitiesSignal.set(this.productService.createEmptyQuantities(this.products()));
   }
 
+  createRecipe(name: string, ingredients: ReadonlyArray<RecipeIngredientDraft>): Promise<void> {
+    return this.productService.createRecipe(name, ingredients);
+  }
+
   async favoriteClicked(productId: string): Promise<void> {
     const product = this.products().find((product) => product.id === productId);
     if (!product) throw new Error(`Product ${productId} does not exists`);
     await (product.isFavorite
       ? this.productService.removeAsFavorite(product)
       : this.productService.addAsFavorite(product));
-  }
-
-  private addNutrition(left: Nutrition, right: Nutrition): Nutrition {
-    return {
-      calories: left.calories + right.calories,
-      carbs: left.carbs + right.carbs,
-      sugar: left.sugar + right.sugar,
-      fiber: left.fiber + right.fiber,
-      fat: left.fat + right.fat,
-      protein: left.protein + right.protein,
-      sodium: left.sodium + right.sodium,
-      caffeine: left.caffeine + right.caffeine,
-      salt: left.salt + right.salt,
-      potassium: left.potassium + right.potassium,
-      magnesium: left.magnesium + right.magnesium,
-      calcium: left.calcium + right.calcium,
-    };
   }
 
   private clampNumber(value: string | number, minimum: number, maximum: number): number {

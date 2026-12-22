@@ -28,6 +28,8 @@ const PRODUCT_KIND_CLASSES: Record<ProductKind, string> = {
   sugar: `${PRODUCT_KIND_BASE_CLASSES} bg-pink-600`,
   vegetable: `${PRODUCT_KIND_BASE_CLASSES} bg-emerald-600`,
   fish: `${PRODUCT_KIND_BASE_CLASSES} bg-cyan-600`,
+  // Recipes are everyday foods: never on this page.
+  recipe: PRODUCT_KIND_BASE_CLASSES,
 };
 
 @Component({
