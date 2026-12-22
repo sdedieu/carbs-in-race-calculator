@@ -47,6 +47,26 @@ const HOST_BINDINGS = { class: 'block min-w-0' };
           <small class="mt-1 block text-sm font-semibold text-stone-500">
             {{ product().servingSuggestion }}
           </small>
+          @if (product().kind === 'recipe') {
+            <div class="mt-2 flex gap-2">
+              <button
+                type="button"
+                [class]="recipeActionClasses"
+                [attr.aria-label]="'Edit ' + product().name"
+                (click)="editClicked.emit()"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                [class]="recipeActionClasses"
+                [attr.aria-label]="'Delete ' + product().name"
+                (click)="deleteClicked.emit()"
+              >
+                Delete
+              </button>
+            </div>
+          }
         </div>
       </div>
 
@@ -82,6 +102,11 @@ export class DailyFoodRowComponent {
   readonly total = input.required<Nutrition>();
   readonly quantityChange = output<string>();
   readonly favoriteClicked = output<void>();
+  readonly editClicked = output<void>();
+  readonly deleteClicked = output<void>();
+
+  protected readonly recipeActionClasses =
+    'min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 text-sm font-black text-stone-900 hover:border-emerald-700/45 hover:bg-emerald-50';
 
   protected emitFavoriteClicked() {
     this.favoriteClicked.emit();

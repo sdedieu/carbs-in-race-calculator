@@ -183,7 +183,7 @@ const HOST_BINDINGS = { class: 'block' };
         </div>
 
         @if (isRecipeFormOpen()) {
-          <app-recipe-form (closed)="closeRecipeForm()" />
+          <app-recipe-form [editedRecipe]="editedRecipe()" (closed)="closeRecipeForm()" />
         } @else {
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div class="relative w-fit">
@@ -242,6 +242,8 @@ const HOST_BINDINGS = { class: 'block' };
                 [total]="row.total"
                 (quantityChange)="setQuantity(row.product.id, $event)"
                 (favoriteClicked)="favoriteClicked(row.product.id)"
+                (editClicked)="openRecipeForm(row.product)"
+                (deleteClicked)="deleteRecipe(row.product)"
               />
             }
           </div>
@@ -256,6 +258,7 @@ export class DailyNutritionCalculatorComponent {
   private readonly newRecipeButton = viewChild<ElementRef<HTMLButtonElement>>('newRecipe');
 
   protected readonly isRecipeFormOpen = signal(false);
+  protected readonly editedRecipe = signal<Product | undefined>(undefined);
 
   protected readonly filteredProducts = this.state.filteredProducts;
   protected readonly calorieTarget = this.state.calorieTarget;
@@ -373,7 +376,8 @@ export class DailyNutritionCalculatorComponent {
     this.state.setSearchTerm(this.inputValue(event));
   }
 
-  protected openRecipeForm(): void {
+  protected openRecipeForm(recipe?: Product): void {
+    this.editedRecipe.set(recipe);
     this.state.setSearchTerm('');
     this.isRecipeFormOpen.set(true);
   }
@@ -381,6 +385,13 @@ export class DailyNutritionCalculatorComponent {
   protected closeRecipeForm(): void {
     this.state.setSearchTerm('');
     this.isRecipeFormOpen.set(false);
+    this.focusNewRecipe();
+  }
+
+  protected async deleteRecipe({ id, name }: Product): Promise<void> {
+    if (!confirm(`Delete the recipe "${name}"?`)) return;
+
+    await this.state.deleteRecipe(id);
     this.focusNewRecipe();
   }
 

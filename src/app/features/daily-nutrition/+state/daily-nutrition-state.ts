@@ -183,14 +183,15 @@ export class DailyNutritionState {
       servingGrams,
       servingSuggestion: `1 portion = ${Math.round(servingGrams * 10) / 10} g`,
       nutritionPer100g: ingredients.reduce(
-        (total, ingredient) =>
-          this.addNutrition(
+        (total, ingredient) => {
+          const food = this.findFood(ingredient, catalogue);
+          if (!food) throw new Error(`${ingredient.name} is no longer in the food catalogue`);
+          const gramsPer100g = (ingredient.grams / totalGrams) * 100;
+          return this.addNutrition(
             total,
-            this.productService.calculateNutritionForGrams(
-              this.findFood(ingredient, catalogue),
-              (ingredient.grams / totalGrams) * 100,
-            ),
-          ),
+            this.productService.calculateNutritionForGrams(food, gramsPer100g),
+          );
+        },
         { ...EMPTY_NUTRITION },
       ),
     };
@@ -200,15 +201,18 @@ export class DailyNutritionState {
     return this.productService.calculateNutritionForGrams(recipe, recipe.servingGrams ?? 0);
   }
 
-  saveRecipe(recipe: Recipe): Promise<void> {
-    return this.productService.createRecipe(recipe);
+  saveRecipe(recipe: Recipe, existingId?: ProductId): Promise<void> {
+    return this.productService.saveRecipe(recipe, existingId);
+  }
+
+  async deleteRecipe(id: ProductId): Promise<void> {
+    await this.productService.deleteRecipe(id);
+    this.setQuantity(id, 0);
   }
 
   /** Falls back on the loaded foods: a favorite may have left the catalogue. */
-  private findFood({ foodId, name }: RecipeIngredient, catalogue: ReadonlyArray<Product>): Product {
-    const food = [...catalogue, ...this.products()].find(({ id }) => id === foodId);
-    if (!food) throw new Error(`${name} is no longer in the food catalogue`);
-    return food;
+  findFood({ foodId }: RecipeIngredient, catalogue: ReadonlyArray<Product>): Product | undefined {
+    return [...catalogue, ...this.products()].find(({ id }) => id === foodId);
   }
 
   private addNutrition(left: Nutrition, right: Nutrition): Nutrition {

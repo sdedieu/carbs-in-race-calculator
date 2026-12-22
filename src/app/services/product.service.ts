@@ -1,5 +1,5 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
-import { Nutrition, Product, ProductQuantities, Recipe } from './product.model';
+import { Nutrition, Product, ProductId, ProductQuantities, Recipe } from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
@@ -195,12 +195,34 @@ export class ProductService {
     >;
   }
 
-  async createRecipe(recipe: Recipe): Promise<void> {
-    const { id } = doc(collection(this.firestore, 'foods'));
+  /** Creates the recipe as a favorite, or updates it along with its favorite copy. */
+  async saveRecipe(recipe: Recipe, existingId?: ProductId): Promise<void> {
+    const id = existingId ?? doc(collection(this.firestore, 'foods')).id;
+    const isFavorite = !existingId || this.isFavorite(existingId);
+
     const batch = writeBatch(this.firestore);
     batch.set(doc(this.firestore, `foods/${id}`), recipe);
-    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    if (isFavorite) batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
     await batch.commit();
+
+    // `products` accumulates search results, so it would keep the previous version.
+    this.products.update((products) => [
+      ...products.filter((product) => product.id !== id),
+      { ...recipe, id, isFavorite: false },
+    ]);
+  }
+
+  async deleteRecipe(id: ProductId): Promise<void> {
+    const batch = writeBatch(this.firestore);
+    batch.delete(doc(this.firestore, `foods/${id}`));
+    batch.delete(doc(this.firestore, `users/me/favorites/${id}`));
+    await batch.commit();
+
+    this.products.update((products) => products.filter((product) => product.id !== id));
+  }
+
+  private isFavorite(id: ProductId): boolean {
+    return !!this.favoritesResource.value()?.some((favorite) => favorite.id === id);
   }
 
   private normalizeAmount(amount: number): number {

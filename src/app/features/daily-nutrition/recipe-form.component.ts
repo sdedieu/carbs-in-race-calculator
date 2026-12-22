@@ -6,6 +6,8 @@ import {
   ElementRef,
   inject,
   Injector,
+  input,
+  linkedSignal,
   output,
   signal,
 } from '@angular/core';
@@ -36,7 +38,9 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
       novalidate
       (submit)="save($event)"
     >
-      <h3 id="recipe-form-title" class="text-xl font-black">New recipe</h3>
+      <h3 id="recipe-form-title" class="text-xl font-black">
+        {{ editedRecipe() ? 'Edit recipe' : 'New recipe' }}
+      </h3>
 
       <label class="grid gap-2 text-sm font-bold text-stone-600">
         <span>Recipe name</span>
@@ -173,6 +177,8 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
   `,
 })
 export class RecipeFormComponent {
+  /** The recipe to edit; none to create one. */
+  readonly editedRecipe = input<Product>();
   readonly closed = output<void>();
 
   protected readonly state = inject(DailyNutritionState);
@@ -185,12 +191,18 @@ export class RecipeFormComponent {
     this.catalogue.hasValue() ? this.catalogue.value() : undefined,
   );
 
-  protected readonly name = signal('');
-  protected readonly ingredients = signal<ReadonlyArray<RecipeIngredient>>([]);
-  protected readonly portions = signal(1);
+  protected readonly name = linkedSignal(() => this.editedRecipe()?.name ?? '');
+  protected readonly ingredients = linkedSignal<ReadonlyArray<RecipeIngredient>>(
+    () => this.editedRecipe()?.ingredients ?? [],
+  );
+  protected readonly portions = linkedSignal(() => this.editedRecipe()?.portions ?? 1);
   protected readonly saving = signal(false);
   protected readonly saveFailed = signal(false);
 
+  private readonly missingFood = computed(() => {
+    const foods = this.foods();
+    return foods && this.ingredients().find((food) => !this.state.findFood(food, foods));
+  });
   protected readonly recipe = computed(() => {
     const foods = this.foods();
     const draft = {
@@ -198,7 +210,7 @@ export class RecipeFormComponent {
       portions: this.portions(),
       ingredients: this.ingredients(),
     };
-    return foods && this.state.toRecipe(draft, foods);
+    return foods && !this.missingFood() ? this.state.toRecipe(draft, foods) : undefined;
   });
   protected readonly portionNutrition = computed(() => {
     const recipe = this.recipe();
@@ -218,7 +230,9 @@ export class RecipeFormComponent {
         ? undefined
         : 'Portions must be a whole number from 1 to 100.',
   }));
-  protected readonly shownErrors = computed(() => (this.submitted() ? this.errors() : {}));
+  protected readonly shownErrors = computed(() =>
+    this.submitted() && !this.saving() ? this.errors() : {},
+  );
 
   protected readonly inputClasses =
     'min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15';
@@ -266,7 +280,7 @@ export class RecipeFormComponent {
     try {
       const recipe = this.recipe();
       if (!recipe) throw new Error('The food catalogue is not loaded');
-      await this.state.saveRecipe(recipe);
+      await this.state.saveRecipe(recipe, this.editedRecipe()?.id);
       this.closed.emit();
     } catch (error) {
       console.error(error);
@@ -292,12 +306,18 @@ export class RecipeFormComponent {
     const name = this.name().trim().toLocaleLowerCase();
     if (!name) return 'Give the recipe a name.';
 
-    const isTaken = this.foods()?.some((food) => food.name.trim().toLocaleLowerCase() === name);
+    const isTaken = this.foods()?.some(
+      (food) =>
+        food.id !== this.editedRecipe()?.id && food.name.trim().toLocaleLowerCase() === name,
+    );
     return isTaken ? 'Another food already has this name.' : undefined;
   }
 
   private ingredientsError(): string | undefined {
     if (!this.ingredients().length) return 'Add at least one ingredient.';
+
+    const missingFood = this.missingFood();
+    if (missingFood) return `${missingFood.name} is no longer available: remove it.`;
 
     return this.ingredients().every(({ grams }) => this.isValidGrams(grams))
       ? undefined

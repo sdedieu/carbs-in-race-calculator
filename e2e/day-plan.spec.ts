@@ -181,3 +181,69 @@ test('only everyday foods that are not recipes can be ingredients', async ({ pag
   const foodsToAdd = page.getByRole('list', { name: 'Foods to add' }).getByRole('button');
   await expect(foodsToAdd).toHaveText([/Greek yogurt/, /Rolled oats/]);
 });
+
+test('editing a recipe updates the day plan for the same amount', async ({ page }) => {
+  await createOvernightOats(page, '2');
+  await amountOf(page, 'Overnight oats').fill('230');
+
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await expect(page.getByLabel('Recipe name')).toHaveValue('Overnight oats');
+  await expect(page.getByLabel('Portions')).toHaveValue('2');
+  await expect(page.getByLabel('Greek yogurt grams in recipe')).toHaveValue('150');
+  await page.getByLabel('Recipe name').fill('Big oats');
+  await page.getByLabel('Rolled oats grams in recipe').fill('100');
+  await saveRecipe(page);
+
+  await expect(amountOf(page, 'Big oats')).toHaveValue('230');
+  await expect(amountOf(page, 'Overnight oats')).toBeHidden();
+  await expect(page.getByText('1 portion = 125 g')).toBeVisible();
+  await expectDayTotals(page, '423', '60.7');
+});
+
+test('editing a recipe that is not a favorite updates it too', async ({ page }) => {
+  await createOvernightOats(page);
+  await search(page, 'overnight');
+  await page.getByRole('button', { name: 'Favorite Overnight oats' }).click();
+  await amountOf(page, 'Overnight oats').fill('230');
+
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await page.getByLabel('Rolled oats grams in recipe').fill('100');
+  await saveRecipe(page);
+
+  await expectDayTotals(page, '423', '60.7');
+  await expect(page.getByRole('button', { name: 'Favorite Overnight oats' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
+test('deleting a recipe, once confirmed, removes it everywhere', async ({ page }) => {
+  await createOvernightOats(page);
+  await search(page, 'oats');
+  await amountOf(page, 'Overnight oats').fill('230');
+  await amountOf(page, 'Rolled oats').fill('100');
+  await expectDayTotals(page, '756', '114');
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: 'Delete Overnight oats' }).click();
+  await expect(amountOf(page, 'Overnight oats')).toHaveValue('230');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Delete Overnight oats' }).click();
+  await expect(amountOf(page, 'Overnight oats')).toBeHidden();
+  await expect(amountOf(page, 'Rolled oats')).toBeVisible();
+  await expectDayTotals(page, '370', '60');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Everyday nutrition' }).click();
+  await search(page, 'oats');
+  await expect(amountOf(page, 'Rolled oats')).toBeVisible();
+  await expect(amountOf(page, 'Overnight oats')).toBeHidden();
+});
+
+test('foods of the catalogue can be neither edited nor deleted', async ({ page }) => {
+  await search(page, 'oats');
+
+  await expect(amountOf(page, 'Rolled oats')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
+});
