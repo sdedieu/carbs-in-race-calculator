@@ -9,6 +9,7 @@ import {
   doc,
   query,
   deleteDoc,
+  getDocs,
   where,
   writeBatch,
 } from '@angular/fire/firestore';
@@ -207,6 +208,14 @@ export class ProductService {
 
   removeAsFavorite({ id }: Product): Promise<void> {
     return deleteDoc(doc(this.firestore, `users/me/favorites/${id}`));
+  }
+
+  /** Whether a food of the whole catalogue (race-only ones too) has this name, ignoring case. */
+  async isNameTaken(name: string): Promise<boolean> {
+    // Read afresh: the foods in memory are only those already searched for, and may be outdated.
+    const foods = await getDocs(collection(this.firestore, 'foods'));
+    const normalize = (value: string) => value.trim().toLocaleLowerCase();
+    return foods.docs.some((food) => normalize(food.get('name')) === normalize(name));
   }
 
   /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
