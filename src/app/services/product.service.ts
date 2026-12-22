@@ -1,5 +1,11 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
-import { Nutrition, Product, ProductQuantities, RecipeIngredientDraft } from './product.model';
+import {
+  Nutrition,
+  Product,
+  ProductId,
+  ProductQuantities,
+  RecipeIngredientDraft,
+} from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
@@ -10,6 +16,7 @@ import {
   getDoc,
   query,
   deleteDoc,
+  getDocs,
   where,
   writeBatch,
 } from '@angular/fire/firestore';
@@ -209,6 +216,16 @@ export class ProductService {
 
   removeAsFavorite({ id }: Product): Promise<void> {
     return deleteDoc(doc(this.firestore, `users/me/favorites/${id}`));
+  }
+
+  /** Whether another food of the whole catalogue (race-only ones too) has this name, ignoring case. */
+  async isNameTaken(name: string, exceptId?: ProductId): Promise<boolean> {
+    // Read afresh: the foods in memory are only those already searched for, and may be outdated.
+    const foods = await getDocs(collection(this.firestore, 'foods'));
+    const normalize = (value: string) => value.trim().toLocaleLowerCase();
+    return foods.docs.some(
+      (food) => food.id !== exceptId && normalize(food.get('name')) === normalize(name),
+    );
   }
 
   /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
