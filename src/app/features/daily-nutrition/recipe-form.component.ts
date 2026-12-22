@@ -31,6 +31,8 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
   imports: [NutritionValuesComponent],
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Number fields use [attr.value], their initial value: binding [value] to the signal would clear
+  // the field while a number such as "12." is being typed.
   template: `
     <form
       class="grid gap-5 rounded-lg border border-stone-900/10 bg-white p-4"
@@ -75,8 +77,10 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
                 step="1"
                 [id]="gramsInputId(ingredient.foodId)"
                 [attr.aria-label]="ingredient.name + ' grams in recipe'"
-                [value]="ingredient.grams"
-                [attr.aria-invalid]="!!shownErrors().ingredients && !isValidGrams(ingredient.grams)"
+                [attr.value]="ingredient.grams"
+                [attr.aria-invalid]="
+                  !!shownErrors().ingredients && ingredient === invalidIngredient()
+                "
                 aria-describedby="recipe-ingredients-error"
                 (input)="setGrams(ingredient.foodId, inputOf($event).valueAsNumber)"
               />
@@ -92,6 +96,9 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
             </li>
           }
         </ul>
+        @if (shownErrors().ingredients; as error) {
+          <p id="recipe-ingredients-error" role="alert" [class]="errorClasses">{{ error }}</p>
+        }
 
         <input
           id="recipe-food-search"
@@ -106,6 +113,9 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
           (input)="state.setSearchTerm(inputOf($event).value)"
           (keydown.enter)="$event.preventDefault()"
         />
+        <p role="status" class="text-sm font-semibold text-stone-500">
+          {{ foodsToAdd().length }} foods to choose from
+        </p>
         <ul class="flex max-h-60 flex-wrap gap-2 overflow-y-auto" aria-label="Foods to add">
           @for (food of foodsToAdd(); track food.id) {
             <li>
@@ -121,9 +131,6 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
           }
         </ul>
       </fieldset>
-      @if (shownErrors().ingredients; as error) {
-        <p id="recipe-ingredients-error" role="alert" [class]="errorClasses">{{ error }}</p>
-      }
 
       <label class="grid w-fit gap-2 text-sm font-bold text-stone-600">
         <span>Portions</span>
@@ -134,7 +141,7 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
           min="1"
           max="100"
           step="1"
-          [value]="portions()"
+          [attr.value]="portions()"
           [attr.aria-invalid]="!!shownErrors().portions"
           aria-describedby="recipe-portions-error"
           (input)="portions.set(inputOf($event).valueAsNumber)"
@@ -157,6 +164,14 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
         </section>
       }
 
+      @if (catalogue.error()) {
+        <p role="alert" [class]="errorClasses">
+          The food catalogue could not be loaded.
+          <button type="button" [class]="secondaryButtonClasses" (click)="catalogue.reload()">
+            Try again
+          </button>
+        </p>
+      }
       @if (saveFailed()) {
         <p role="alert" [class]="errorClasses">The recipe could not be saved. Try again.</p>
       }
@@ -165,7 +180,7 @@ const isBetween = (value: number, minimum: number, maximum: number) =>
         <button
           type="submit"
           class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 disabled:opacity-50"
-          [disabled]="saving() || catalogue.isLoading()"
+          [disabled]="saving() || !catalogue.hasValue()"
         >
           Save recipe
         </button>
@@ -199,10 +214,11 @@ export class RecipeFormComponent {
   protected readonly saving = signal(false);
   protected readonly saveFailed = signal(false);
 
-  private readonly missingFood = computed(() => {
-    const foods = this.foods();
-    return foods && this.ingredients().find((food) => !this.state.findFood(food, foods));
-  });
+  protected readonly invalidIngredient = computed(() =>
+    this.ingredients().find(
+      (ingredient) => !isBetween(ingredient.grams, 1, 5000) || this.isMissing(ingredient),
+    ),
+  );
   protected readonly recipe = computed(() => {
     const foods = this.foods();
     const draft = {
@@ -210,7 +226,7 @@ export class RecipeFormComponent {
       portions: this.portions(),
       ingredients: this.ingredients(),
     };
-    return foods && !this.missingFood() ? this.state.toRecipe(draft, foods) : undefined;
+    return foods && !this.invalidIngredient() ? this.state.toRecipe(draft, foods) : undefined;
   });
   protected readonly portionNutrition = computed(() => {
     const recipe = this.recipe();
@@ -290,10 +306,6 @@ export class RecipeFormComponent {
     }
   }
 
-  protected isValidGrams(grams: number): boolean {
-    return isBetween(grams, 1, 5000);
-  }
-
   protected gramsInputId(foodId: ProductId): string {
     return `recipe-grams-${foodId}`;
   }
@@ -316,12 +328,17 @@ export class RecipeFormComponent {
   private ingredientsError(): string | undefined {
     if (!this.ingredients().length) return 'Add at least one ingredient.';
 
-    const missingFood = this.missingFood();
-    if (missingFood) return `${missingFood.name} is no longer available: remove it.`;
+    const invalid = this.invalidIngredient();
+    if (!invalid) return undefined;
 
-    return this.ingredients().every(({ grams }) => this.isValidGrams(grams))
-      ? undefined
-      : 'Each ingredient must weigh 1 to 5000 g.';
+    return this.isMissing(invalid)
+      ? `${invalid.name} is no longer available: remove it.`
+      : `${invalid.name} must weigh 1 to 5000 g.`;
+  }
+
+  private isMissing(ingredient: RecipeIngredient): boolean {
+    const foods = this.foods();
+    return !!foods && !this.state.findFood(ingredient, foods);
   }
 
   private focus(selector: string): void {

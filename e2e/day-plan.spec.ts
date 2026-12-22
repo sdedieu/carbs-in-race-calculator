@@ -154,7 +154,7 @@ test('an ingredient weighs from 1 to 5000 g', async ({ page }) => {
   for (const grams of ['0', '5001', '']) {
     await addIngredient(page, 'Rolled oats', grams);
     await saveRecipe(page);
-    await expect(page.getByRole('alert')).toHaveText('Each ingredient must weigh 1 to 5000 g.');
+    await expect(page.getByRole('alert')).toHaveText('Rolled oats must weigh 1 to 5000 g.');
   }
   await page.getByLabel('Rolled oats grams in recipe').fill('5000');
   await saveRecipe(page);
@@ -246,4 +246,29 @@ test('foods of the catalogue can be neither edited nor deleted', async ({ page }
 
   await expect(amountOf(page, 'Rolled oats')).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Edit|Delete)/ })).toHaveCount(0);
+});
+
+test('a weight can be typed key by key, with decimals', async ({ page }) => {
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await addIngredient(page, 'Rolled oats', '');
+  await expect(page.getByRole('region', { name: 'Per 100 g' })).toBeHidden();
+
+  await page.getByLabel('Rolled oats grams in recipe').pressSequentially('12.5');
+  await expect(page.getByLabel('Rolled oats grams in recipe')).toHaveValue('12.5');
+  await expect(page.getByRole('region', { name: 'Per portion' })).toContainText('46 kcal');
+});
+
+test('a removed ingredient no longer counts, and two recipes cannot share a name', async ({
+  page,
+}) => {
+  await createOvernightOats(page);
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await addIngredient(page, 'Rolled oats', '80');
+  await addIngredient(page, 'Greek yogurt', '150');
+  await page.getByRole('button', { name: 'Remove Rolled oats' }).click();
+  await expect(page.getByRole('region', { name: 'Per portion' })).toContainText('90 kcal');
+
+  await page.getByLabel('Recipe name').fill('overnight OATS');
+  await saveRecipe(page);
+  await expect(page.getByRole('alert')).toHaveText('Another food already has this name.');
 });

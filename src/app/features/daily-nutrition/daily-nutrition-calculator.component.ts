@@ -228,6 +228,12 @@ const HOST_BINDINGS = { class: 'block' };
             </button>
           </div>
 
+          @if (deleteFailed()) {
+            <p role="alert" class="mb-3 text-sm font-bold text-red-700">
+              The recipe could not be deleted. Try again.
+            </p>
+          }
+
           <p class="mb-3 text-sm font-semibold text-stone-500">
             Nutrition reference values shown for every food are per 100 g.
           </p>
@@ -257,6 +263,7 @@ export class DailyNutritionCalculatorComponent {
   private readonly injector = inject(Injector);
   private readonly newRecipeButton = viewChild<ElementRef<HTMLButtonElement>>('newRecipe');
 
+  protected readonly deleteFailed = signal(false);
   protected readonly isRecipeFormOpen = signal(false);
   protected readonly editedRecipe = signal<Product | undefined>(undefined);
 
@@ -391,8 +398,14 @@ export class DailyNutritionCalculatorComponent {
   protected async deleteRecipe({ id, name }: Product): Promise<void> {
     if (!confirm(`Delete the recipe "${name}"?`)) return;
 
-    await this.state.deleteRecipe(id);
-    this.focusNewRecipe();
+    this.deleteFailed.set(false);
+    try {
+      await this.state.deleteRecipe(id);
+      this.focusNewRecipe();
+    } catch (error) {
+      console.error(error);
+      this.deleteFailed.set(true);
+    }
   }
 
   /** The control that had the focus is gone, so keep keyboard users in the food library. */

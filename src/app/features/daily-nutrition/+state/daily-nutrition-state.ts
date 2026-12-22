@@ -198,7 +198,7 @@ export class DailyNutritionState {
   }
 
   portionNutrition(recipe: Recipe): Nutrition {
-    return this.productService.calculateNutritionForGrams(recipe, recipe.servingGrams ?? 0);
+    return this.productService.calculateNutritionForGrams(recipe, recipe.servingGrams);
   }
 
   saveRecipe(recipe: Recipe, existingId?: ProductId): Promise<void> {

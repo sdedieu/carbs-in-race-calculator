@@ -107,12 +107,20 @@ export interface Product {
   readonly sourceUrl?: string;
   readonly nutritionPerServing?: Nutrition;
   readonly nutritionPer100g?: Nutrition;
-  /** Only on recipes (kind `recipe`), see docs/adr/0001-recipes-are-foods.md. */
+  /** Only on recipes, see `Recipe`. */
   readonly ingredients?: ReadonlyArray<RecipeIngredient>;
   readonly portions?: number;
 }
 
-/** A food without what the catalogue and the rider add to it. */
-export type Recipe = Omit<Product, 'id' | 'isFavorite'>;
+/** A product without what the catalogue and the rider add to it. */
+export type ProductData = Omit<Product, 'id' | 'isFavorite'>;
+
+/** A food composed by a rider, see docs/adr/0001-recipes-are-foods.md. */
+export interface Recipe extends ProductData {
+  readonly kind: 'recipe';
+  readonly ingredients: ReadonlyArray<RecipeIngredient>;
+  readonly portions: number;
+  readonly servingGrams: number;
+}
 
 export type ProductQuantities = Partial<Record<ProductId, number>>;

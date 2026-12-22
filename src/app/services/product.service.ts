@@ -1,5 +1,12 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
-import { Nutrition, Product, ProductId, ProductQuantities, Recipe } from './product.model';
+import {
+  Nutrition,
+  Product,
+  ProductData,
+  ProductId,
+  ProductQuantities,
+  Recipe,
+} from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
@@ -59,11 +66,7 @@ export class ProductService {
       search: this.searchLowerCase(),
     }),
     stream: ({ params: { search } }) => {
-      const productsCollection = collection(this.firestore, 'foods');
-
-      const products$ = search
-        ? (collectionData(productsCollection, { idField: 'id' }) as Observable<Product[]>)
-        : of([]);
+      const products$ = search ? this.catalogue() : of([]);
 
       return products$.pipe(
         map((products: Product[]) =>
@@ -133,7 +136,7 @@ export class ProductService {
     );
   }
 
-  calculateNutritionForGrams(product: Recipe, grams: number): Nutrition {
+  calculateNutritionForGrams(product: ProductData, grams: number): Nutrition {
     const normalizedGrams = this.normalizeAmount(grams);
 
     if (normalizedGrams === 0) {
