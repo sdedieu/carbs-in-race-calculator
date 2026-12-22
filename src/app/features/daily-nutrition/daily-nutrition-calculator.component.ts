@@ -1,8 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Nutrition, Product, ProductId } from '../../services/product.model';
 import { TargetStatusCardComponent } from '../../shared/ui/target-status-card.component';
 import { DailyNutritionState, DailyNutritionStatus } from './+state/daily-nutrition-state';
 import { DailyFoodRowComponent } from './daily-food-row.component';
+import { FoodSearchComponent } from './food-search.component';
+import { RecipeFormComponent } from './recipe-form.component';
 
 interface GoalStatusCard {
   key: 'calories' | 'protein' | 'fat' | 'carbs' | 'sugar';
@@ -34,7 +46,12 @@ const HOST_BINDINGS = { class: 'block' };
 
 @Component({
   selector: 'app-daily-nutrition-calculator',
-  imports: [DailyFoodRowComponent, TargetStatusCardComponent],
+  imports: [
+    DailyFoodRowComponent,
+    FoodSearchComponent,
+    RecipeFormComponent,
+    TargetStatusCardComponent,
+  ],
   host: HOST_BINDINGS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -171,69 +188,55 @@ const HOST_BINDINGS = { class: 'block' };
           </button>
         </div>
 
-        <div class="mb-3 relative w-fit">
-          <input
-            class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-            type="search"
-            placeholder="Search food..."
-            (input)="setSearch($event)"
-            [value]="searchSignal()"
-          />
-          @if (isLoading()) {
-            <svg
-              class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
+        @if (composingRecipe()) {
+          <app-recipe-form (closed)="closeRecipeForm()" />
+        } @else {
+          <div class="mb-3 flex flex-wrap items-center gap-3">
+            <app-food-search />
+            <button
+              #newRecipeButton
+              class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
+              type="button"
+              (click)="openRecipeForm()"
             >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-          }
-        </div>
+              + New recipe
+            </button>
+          </div>
 
-        <p class="mb-3 text-sm font-semibold text-stone-500">
-          Nutrition reference values shown for every food are per 100 g.
-        </p>
+          <p class="mb-3 text-sm font-semibold text-stone-500">
+            Nutrition reference values shown for every food are per 100 g.
+          </p>
 
-        <div class="grid gap-3" role="list" aria-label="Everyday food library">
-          @for (row of productRows(); track row.product.id) {
-            <app-daily-food-row
-              role="listitem"
-              [product]="row.product"
-              [nutrition]="row.nutrition"
-              [quantity]="row.quantity"
-              [total]="row.total"
-              (quantityChange)="setQuantity(row.product.id, $event)"
-              (favoriteClicked)="favoriteClicked(row.product.id)"
-            />
-          }
-        </div>
+          <div class="grid gap-3" role="list" aria-label="Everyday food library">
+            @for (row of productRows(); track row.product.id) {
+              <app-daily-food-row
+                role="listitem"
+                [product]="row.product"
+                [nutrition]="row.nutrition"
+                [quantity]="row.quantity"
+                [total]="row.total"
+                (quantityChange)="setQuantity(row.product.id, $event)"
+                (favoriteClicked)="favoriteClicked(row.product.id)"
+              />
+            }
+          </div>
+        }
       </section>
     </section>
   `,
 })
 export class DailyNutritionCalculatorComponent {
   protected readonly state = inject(DailyNutritionState);
+  private readonly injector = inject(Injector);
+  private readonly newRecipeButton = viewChild<ElementRef<HTMLElement>>('newRecipeButton');
+
+  protected readonly composingRecipe = signal(false);
 
   protected readonly filteredProducts = this.state.filteredProducts;
   protected readonly calorieTarget = this.state.calorieTarget;
   protected readonly bodyMassKg = this.state.bodyMassKg;
   protected readonly goals = this.state.goals;
   protected readonly totals = this.state.totals;
-  protected readonly searchSignal = this.state.searchSignal;
-  protected readonly isLoading = this.state.isLoading;
 
   protected readonly favoriteClicked = this.state.favoriteClicked.bind(this.state);
 
@@ -339,8 +342,17 @@ export class DailyNutritionCalculatorComponent {
     this.state.setQuantity(productId, value);
   }
 
-  protected setSearch(event: Event): void {
-    this.state.setSearchTerm(this.inputValue(event));
+  protected openRecipeForm(): void {
+    this.state.setSearchTerm('');
+    this.composingRecipe.set(true);
+  }
+
+  protected closeRecipeForm(): void {
+    this.state.setSearchTerm('');
+    this.composingRecipe.set(false);
+    afterNextRender(() => this.newRecipeButton()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected resetPlan(): void {

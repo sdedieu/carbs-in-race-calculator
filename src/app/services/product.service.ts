@@ -1,5 +1,5 @@
 import { computed, debounced, inject, Injectable, linkedSignal, signal } from '@angular/core';
-import { Nutrition, Product, ProductQuantities } from './product.model';
+import { Nutrition, Product, ProductQuantities, RecipeIngredientDraft } from './product.model';
 import { EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
@@ -10,6 +10,7 @@ import {
   query,
   deleteDoc,
   where,
+  writeBatch,
 } from '@angular/fire/firestore';
 import { rxResource } from '@angular/core/rxjs-interop';
 
@@ -27,6 +28,23 @@ export const EMPTY_NUTRITION: Nutrition = Object.freeze({
   magnesium: 0,
   calcium: 0,
 });
+
+export function addNutrition(left: Nutrition, right: Nutrition): Nutrition {
+  return {
+    calories: left.calories + right.calories,
+    carbs: left.carbs + right.carbs,
+    sugar: left.sugar + right.sugar,
+    fiber: left.fiber + right.fiber,
+    fat: left.fat + right.fat,
+    protein: left.protein + right.protein,
+    sodium: left.sodium + right.sodium,
+    caffeine: left.caffeine + right.caffeine,
+    salt: left.salt + right.salt,
+    potassium: left.potassium + right.potassium,
+    magnesium: left.magnesium + right.magnesium,
+    calcium: left.calcium + right.calcium,
+  };
+}
 
 @Injectable({ providedIn: 'root' })
 export class ProductService {
@@ -140,7 +158,11 @@ export class ProductService {
     }
 
     if (product.nutritionPer100g) {
-      return this.scaleNutrition(product.nutritionPer100g, normalizedGrams / 100);
+      // Catalogue documents may leave nutrients out.
+      return this.scaleNutrition(
+        { ...EMPTY_NUTRITION, ...product.nutritionPer100g },
+        normalizedGrams / 100,
+      );
     }
 
     if (product.nutritionPerServing && product.servingGrams) {
@@ -185,6 +207,37 @@ export class ProductService {
 
   removeAsFavorite({ id }: Product): Promise<void> {
     return deleteDoc(doc(this.firestore, `users/me/favorites/${id}`));
+  }
+
+  /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
+  createRecipe(name: string, ingredients: ReadonlyArray<RecipeIngredientDraft>): Promise<void> {
+    const recipe: Omit<Product, 'id' | 'isFavorite'> = {
+      name,
+      type: 'daily',
+      kind: 'recipe',
+      ingredients: ingredients.map(({ food, grams }) => ({
+        foodId: food.id,
+        foodName: food.name,
+        grams,
+      })),
+      nutritionPer100g: this.calculateRecipeNutritionPer100g(ingredients),
+    };
+    const { id } = doc(collection(this.firestore, 'foods'));
+    const batch = writeBatch(this.firestore);
+    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
+    return batch.commit();
+  }
+
+  private calculateRecipeNutritionPer100g(
+    ingredients: ReadonlyArray<RecipeIngredientDraft>,
+  ): Nutrition {
+    const totalGrams = ingredients.reduce((total, { grams }) => total + grams, 0);
+    const total = ingredients
+      .map(({ food, grams }) => this.calculateNutritionForGrams(food, grams))
+      .reduce(addNutrition, EMPTY_NUTRITION);
+
+    return this.scaleNutrition(total, 100 / totalGrams);
   }
 
   private normalizeAmount(amount: number): number {
