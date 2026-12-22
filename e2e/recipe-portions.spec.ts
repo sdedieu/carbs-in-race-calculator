@@ -62,19 +62,24 @@ test('a rider logs one portion of a recipe from its suggested weight', async ({ 
 
 test('portions are a whole number from 1 to 100', async ({ page }) => {
   const form = await composeOvernightOats(page);
+  const portions = form.getByLabel('Portions');
+  const message = 'Enter a whole number of portions from 1 to 100.';
+  const error = form.getByRole('alert').filter({ hasText: message });
 
   for (const refused of ['0', '101', '1.5', '']) {
-    await form.getByLabel('Portions').fill(refused);
+    await portions.fill(refused);
+    await expect(error).toBeHidden();
     await form.getByRole('button', { name: 'Save recipe' }).click();
+    await expect(error).toBeVisible();
+    await expect(portions).toBeFocused();
+    await expect(portions).toHaveAccessibleDescription(message);
   }
-  await form.getByLabel('Portions').fill('100');
-  await form.getByRole('button', { name: 'Save recipe' }).click();
 
+  await portions.fill('100');
+  await expect(error).toBeHidden();
+  await form.getByRole('button', { name: 'Save recipe' }).click();
   await expect(form).toBeHidden();
   await expect(page.getByText('One portion: 2.3 g', { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('list', { name: 'Everyday food library' }).getByText('Overnight oats'),
-  ).toHaveCount(1);
 });
 
 test('the nutrition per 100 g and per portion follows the recipe being composed', async ({

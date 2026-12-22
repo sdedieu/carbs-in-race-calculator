@@ -152,6 +152,10 @@ export class DailyNutritionState {
     this.quantitiesSignal.set(this.productService.createEmptyQuantities(this.products()));
   }
 
+  isFoodNameTaken(name: string, exceptId?: ProductId): Promise<boolean> {
+    return this.productService.isNameTaken(name, exceptId);
+  }
+
   summarizeRecipe(
     ingredients: ReadonlyArray<RecipeIngredientDraft>,
     portions: number,
