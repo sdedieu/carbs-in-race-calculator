@@ -2,10 +2,14 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   inject,
   Injector,
+  input,
+  linkedSignal,
   output,
+  resource,
   signal,
   viewChild,
   viewChildren,
@@ -26,7 +30,9 @@ const DEFAULT_INGREDIENT_GRAMS = 100;
       aria-labelledby="recipe-form-title"
       (submit)="save($event)"
     >
-      <h3 id="recipe-form-title" class="text-xl font-black">New recipe</h3>
+      <h3 id="recipe-form-title" class="text-xl font-black">
+        {{ recipe() ? 'Edit recipe' : 'New recipe' }}
+      </h3>
 
       <label class="grid max-w-md gap-2 text-sm font-bold text-stone-600">
         <span>Recipe name</span>
@@ -99,6 +105,9 @@ const DEFAULT_INGREDIENT_GRAMS = 100;
       </section>
 
       <p class="font-bold text-red-700" role="alert">
+        @if (savedIngredients.error()) {
+          The ingredients of this recipe could not be loaded. Close the form and try again.
+        }
         @if (saveFailed()) {
           The recipe could not be saved. Please try again.
         }
@@ -132,12 +141,24 @@ export class RecipeFormComponent {
 
   private readonly gramsInputs = viewChildren<ElementRef<HTMLElement>>('gramsInput');
 
+  /** The recipe to edit; none to create one. */
+  readonly recipe = input<Product>();
+
   /** The rider saved or cancelled. */
   readonly closed = output<void>();
 
-  protected readonly foods = this.state.filteredProducts;
-  protected readonly name = signal('');
-  protected readonly ingredients = signal<ReadonlyArray<RecipeIngredientDraft>>([]);
+  protected readonly savedIngredients = resource({
+    params: () => this.recipe(),
+    loader: ({ params: recipe }) => this.state.loadRecipeIngredients(recipe),
+  });
+  /** None until the saved ingredients are there: they would overwrite an ingredient added earlier. */
+  protected readonly foods = computed(() =>
+    this.recipe() && !this.savedIngredients.hasValue() ? [] : this.state.filteredProducts(),
+  );
+  protected readonly name = linkedSignal(() => this.recipe()?.name ?? '');
+  protected readonly ingredients = linkedSignal<ReadonlyArray<RecipeIngredientDraft>>(() =>
+    this.savedIngredients.hasValue() ? this.savedIngredients.value() : [],
+  );
   protected readonly saving = signal(false);
   protected readonly saveFailed = signal(false);
 
@@ -176,7 +197,10 @@ export class RecipeFormComponent {
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
-      await this.state.createRecipe(name, this.ingredients());
+      const recipe = this.recipe();
+      await (recipe
+        ? this.state.updateRecipe(recipe, name, this.ingredients())
+        : this.state.createRecipe(name, this.ingredients()));
       this.closed.emit();
     } catch {
       this.saveFailed.set(true);
