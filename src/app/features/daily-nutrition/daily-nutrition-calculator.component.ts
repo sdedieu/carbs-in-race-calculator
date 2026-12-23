@@ -186,6 +186,10 @@ const HOST_BINDINGS = { class: 'block' };
           </button>
         </div>
 
+        @if (recipeActionError()) {
+          <p [class]="alertClasses" role="alert">{{ recipeActionError() }}</p>
+        }
+
         @if (editedRecipe(); as edited) {
           <app-recipe-form
             [recipe]="edited === 'new' ? undefined : edited"
@@ -245,6 +249,11 @@ const HOST_BINDINGS = { class: 'block' };
           </div>
 
           @if (view() === 'recipes') {
+            @if (state.recipesFailedToLoad()) {
+              <p [class]="alertClasses" role="alert">
+                Your recipes could not be loaded. Reload the page to try again.
+              </p>
+            }
             <div class="grid gap-3" role="list" aria-label="Recipes">
               @for (row of recipeRows(); track row.recipe.id) {
                 <app-daily-recipe-row
@@ -258,9 +267,11 @@ const HOST_BINDINGS = { class: 'block' };
                   (remove)="deleteRecipe(row.recipe)"
                 />
               } @empty {
-                <p class="text-sm font-semibold text-stone-500" role="listitem">
-                  No recipe yet. Group the foods you cook together to log them in one step.
-                </p>
+                @if (!state.recipesFailedToLoad()) {
+                  <p class="text-sm font-semibold text-stone-500" role="listitem">
+                    No recipe yet. Group the foods you cook together to log them in one step.
+                  </p>
+                }
               }
             </div>
             <button
@@ -313,6 +324,9 @@ export class DailyNutritionCalculatorComponent {
   ] as const;
   protected readonly view = signal<'foods' | 'recipes'>('foods');
   protected readonly editedRecipe = signal<Recipe | 'new' | null>(null);
+  protected readonly recipeActionError = signal('');
+  protected readonly alertClasses =
+    'mb-3 rounded-lg border border-red-600/30 bg-red-50 px-3 py-2 text-sm font-bold text-red-800';
 
   protected readonly recipeRows = computed<ReadonlyArray<DailyRecipeRowViewModel>>(() =>
     this.state.filteredRecipes().map((recipe) => ({
@@ -430,25 +444,38 @@ export class DailyNutritionCalculatorComponent {
   }
 
   protected openRecipeForm(recipe: Recipe | 'new'): void {
+    this.recipeActionError.set('');
     this.state.setSearchTerm('');
     this.editedRecipe.set(recipe);
   }
 
   protected closeRecipeForm(): void {
+    this.recipeActionError.set('');
     this.state.setSearchTerm('');
     this.editedRecipe.set(null);
   }
 
   protected async saveRecipe(draft: RecipeDraft): Promise<void> {
-    // Keep the form open if the save fails, so the draft is not lost.
-    await this.state.saveRecipe(draft);
+    this.recipeActionError.set('');
+    try {
+      await this.state.saveRecipe(draft);
+    } catch {
+      // Keep the form open, so the draft is not lost.
+      this.recipeActionError.set('The recipe could not be saved. Please try again.');
+      return;
+    }
     this.view.set('recipes');
     this.closeRecipeForm();
   }
 
   protected async deleteRecipe(recipe: Recipe): Promise<void> {
     if (!confirm(`Delete the recipe "${recipe.name}"?`)) return;
-    await this.state.deleteRecipe(recipe.id);
+    this.recipeActionError.set('');
+    try {
+      await this.state.deleteRecipe(recipe.id);
+    } catch {
+      this.recipeActionError.set('The recipe could not be deleted. Please try again.');
+    }
   }
 
   protected resetPlan(): void {

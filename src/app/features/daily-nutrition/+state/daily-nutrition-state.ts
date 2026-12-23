@@ -54,11 +54,13 @@ export class DailyNutritionState {
       product.name.toLocaleLowerCase().includes(this.searchLowerCase()),
     ),
   );
+  // Reading the value of a resource in error throws, which would freeze the whole page.
   readonly recipes = computed<ReadonlyArray<Recipe>>(() =>
-    [...(this.recipeService.recipesResource.value() ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    ),
+    this.recipeService.recipesResource.hasValue()
+      ? [...this.recipeService.recipesResource.value()].sort((a, b) => a.name.localeCompare(b.name))
+      : [],
   );
+  readonly recipesFailedToLoad = computed(() => !!this.recipeService.recipesResource.error());
   readonly filteredRecipes = computed(() =>
     this.recipes().filter((recipe) =>
       recipe.name.toLocaleLowerCase().includes(this.searchLowerCase()),

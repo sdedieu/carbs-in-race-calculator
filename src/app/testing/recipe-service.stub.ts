@@ -6,7 +6,11 @@ export class RecipeServiceStub {
   private readonly recipes = signal<ReadonlyArray<Recipe>>([]);
   private nextId = 1;
 
-  readonly recipesResource = { value: this.recipes.asReadonly() };
+  readonly recipesResource = {
+    value: this.recipes.asReadonly(),
+    hasValue: () => true,
+    error: () => undefined,
+  };
 
   async save({ id, ...recipe }: RecipeDraft): Promise<void> {
     const saved: Recipe = { ...recipe, id: id ?? `recipe-${this.nextId++}` };

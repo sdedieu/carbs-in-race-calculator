@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { APIRequestContext, expect, Page, test } from '@playwright/test';
 
 // Runs against the Firestore emulator started by playwright.config.ts.
 const EMULATOR = 'http://127.0.0.1:8080';
@@ -39,7 +39,27 @@ const FOODS = [
 
 test.describe.configure({ mode: 'serial' }); // the tests share the emulator database
 
+async function setRecipesAllowed(request: APIRequestContext, allowed: boolean): Promise<void> {
+  const content = `
+    rules_version = '2';
+    service cloud.firestore {
+      match /databases/{database}/documents {
+        match /foods/{food} { allow read, write; }
+        match /users/me/favorites/{favorite} { allow read, write; }
+        match /users/me/recipes/{recipe} { allow read, write: if ${allowed}; }
+      }
+    }`;
+  const response = await request.put(
+    `${EMULATOR}/emulator/v1/projects/demo-carbs-e2e:securityRules`,
+    {
+      data: { rules: { files: [{ name: 'firestore.rules', content }] } },
+    },
+  );
+  expect(response.ok()).toBe(true);
+}
+
 test.beforeEach(async ({ page, request }) => {
+  await setRecipesAllowed(request, true);
   await request.delete(`${EMULATOR}/emulator/v1/${DATABASE}/documents`);
   for (const { id, name, type, kind, nutritionPer100g } of FOODS) {
     const nutrition = Object.fromEntries(
@@ -159,4 +179,45 @@ test('a user can search, edit and delete recipes', async ({ page }) => {
 
   await expect(page.getByLabel('Big oats portions')).toBeHidden();
   await expect(calorieStatus(page)).toContainText('0 kcal / 1,890 kcal');
+});
+
+test('the page stays usable when Firestore refuses to read the recipes', async ({
+  page,
+  request,
+}) => {
+  await setRecipesAllowed(request, false);
+  await page.reload();
+  await page.getByRole('button', { name: 'Everyday nutrition' }).click();
+  await page.getByRole('button', { name: /^Recipes/ }).click();
+
+  await expect(page.getByRole('alert')).toHaveText(
+    'Your recipes could not be loaded. Reload the page to try again.',
+  );
+  await expect(page.getByText('No recipe yet.', { exact: false })).toBeHidden();
+  await expect(page.getByRole('button', { name: '+ New recipe' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Foods', exact: true }).click();
+  await page.getByLabel('Search food').fill('oats');
+  await page.getByLabel('Rolled oats amount in grams').fill('100');
+  await expect(calorieStatus(page)).toContainText('389 kcal / 1,890 kcal');
+});
+
+test('a refused save or delete is reported and loses nothing', async ({ page, request }) => {
+  await createRecipe(page, 'Overnight oats', 1, [['Rolled oats', 80]]);
+  await setRecipesAllowed(request, false);
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Delete Overnight oats' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'The recipe could not be deleted. Please try again.',
+  );
+
+  await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
+  await expect(page.getByRole('alert')).toBeHidden();
+  await page.getByLabel('Recipe name').fill('Big oats');
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'The recipe could not be saved. Please try again.',
+  );
+  await expect(page.getByLabel('Recipe name')).toHaveValue('Big oats');
 });
