@@ -1,13 +1,69 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { openEverydayNutrition, useFoods } from './firestore-emulator';
 
 test.describe('Recipes', () => {
-  test.skip('a rider creates a recipe and finds it again after a reload', async () => {
-    // - Arrange: no recipe; "Recipes (0)" and "No recipe yet." are shown.
-    // - Act: click "+ New recipe", type "Overnight oats", search "oats", click "Add Rolled oats", set 80 g, search "yogurt", click "Add Greek yogurt", set 150 g, click "Save recipe".
-    // - Assert: before saving, the name field had focus on opening and the summary showed "400 kcal" and "58.4 g carbs · 5.5 g sugar · 29 g protein · 6.1 g fat" per portion.
-    // - Assert: after saving, "Recipes (1)" is shown, focus is on "Build your day", and the card reads "Recipe · 2 ingredients", "1 portion = 230 g" and "Per portion".
-    // - Act: reload, open Everyday nutrition, then "Recipes (1)".
-    // - Assert: "Overnight oats" is still listed.
+  test.beforeEach(async ({ page }) => {
+    await useFoods(page, [
+      {
+        id: 'rolled-oats',
+        name: 'Rolled oats',
+        kind: 'cereal',
+        nutritionPer100g: { calories: 389, carbs: 66.3, sugar: 0.9, protein: 16.9, fat: 6.9 },
+      },
+      {
+        id: 'greek-yogurt',
+        name: 'Greek yogurt',
+        kind: 'dairy',
+        nutritionPer100g: { calories: 59, carbs: 3.6, sugar: 3.2, protein: 10.3, fat: 0.4 },
+      },
+      {
+        id: 'banana',
+        name: 'Banana',
+        kind: 'fruit',
+        nutritionPer100g: { calories: 89, carbs: 22.8, sugar: 12.2, protein: 1.1, fat: 0.3 },
+      },
+    ]);
+    await openEverydayNutrition(page);
+    await page.getByRole('button', { name: 'Recipes (0)', exact: true }).click();
+  });
+
+  test.skip('a rider creates a recipe and finds it again after a reload', async ({ page }) => {
+    // The hidden status line says it too: check the message on screen.
+    await expect(
+      page.getByText('No recipe yet.', { exact: true }).and(page.locator(':not([role="status"])')),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: '+ New recipe', exact: true }).click();
+    const name = page.getByLabel('Name', { exact: true });
+    await expect(name).toBeFocused();
+    await name.fill('Overnight oats');
+
+    const ingredientSearch = page.getByLabel('Add an ingredient', { exact: true });
+    await ingredientSearch.fill('oats');
+    await page.getByRole('button', { name: 'Add Rolled oats', exact: true }).click();
+    await page.getByLabel('Rolled oats grams', { exact: true }).fill('80');
+    await ingredientSearch.fill('yogurt');
+    await page.getByRole('button', { name: 'Add Greek yogurt', exact: true }).click();
+    await page.getByLabel('Greek yogurt grams', { exact: true }).fill('150');
+
+    await expect(page.getByText('Per portion', { exact: true })).toBeVisible();
+    await expect(page.getByText('400 kcal', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('58.4 g carbs · 5.5 g sugar · 29 g protein · 6.1 g fat', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save recipe', exact: true }).click();
+
+    const recipes = page.getByRole('button', { name: 'Recipes (1)', exact: true });
+    await expect(recipes).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Build your day' })).toBeFocused();
+    await expect(page.getByText('Recipe · 2 ingredients', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 portion = 230 g', { exact: true })).toBeVisible();
+    await expect(page.getByText('Per portion', { exact: true })).toBeVisible();
+
+    await openEverydayNutrition(page); // reloads the app
+    await recipes.click();
+    await expect(page.getByText('Overnight oats', { exact: true })).toBeVisible();
   });
 
   test.skip('a logged portion counts as if each ingredient had been added', async () => {
