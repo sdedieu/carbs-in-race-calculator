@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { useFoods } from './firestore-emulator';
 
 test.beforeEach(async ({ page }) => {
+  await useFoods(page, []);
   await page.goto('/');
 });
 

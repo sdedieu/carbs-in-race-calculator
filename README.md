@@ -81,14 +81,16 @@ npm run test:e2e
 
 The browser installation is only required once per Playwright version.
 
-It also starts the Firestore emulator (Java 21+ required); each test seeds the data it needs. The app
+It also starts the Firestore emulator (Java 21+ required); each test seeds the foods it needs with
+`useFoods` (`e2e/firestore-emulator.ts`). The app
 switches to the emulator when the `firestoreEmulator` localStorage flag is set in a dev build.
 `firebase-tools` is pinned to v14 because v15+ requires Java 25.
 
 ## Quality: CI and automated review
 
 - **CI** (`.github/workflows/ci.yml`), on every pull request and push to `main`: `npm run lint`
-  (ESLint with angular-eslint, then Prettier check), `npm run build` and `npm test -- --watch=false`.
+  (ESLint with angular-eslint, then Prettier check), `npm run build`, `npm test -- --watch=false`
+  and `npm run test:e2e`.
 - **Automated review** (`.github/workflows/claude-review.yml`), on every non-draft pull request:
   Claude Code runs five review subagents defined in `.claude/agents/` (`angular-expert`,
   `spec-expert`, `security-expert`, `accessibility-expert`, `legal-expert`) and posts inline

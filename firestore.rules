@@ -6,12 +6,13 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
-    
+
     match /users/{userId} {
       allow read: if true;
       allow write: if false;
-      
-      match /favorites/{favoriteId} {
+
+      // The app has no sign-in yet: whatever a user owns is open to all.
+      match /{collection}/{document} {
         allow read: if true;
         allow write: if true;
       }
