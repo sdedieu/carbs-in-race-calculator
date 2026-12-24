@@ -16,7 +16,7 @@ const INPUT_CLASSES =
   'min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15';
 const BUTTON_CLASSES =
   'min-h-10 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50';
-const MAX_SUGGESTIONS = 6;
+const MAX_SUGGESTIONS = 30;
 
 @Component({
   selector: 'app-recipe-form',
@@ -114,7 +114,7 @@ const MAX_SUGGESTIONS = 6;
           />
         </label>
         @if (suggestions().length) {
-          <ul class="grid gap-2" aria-label="Matching foods">
+          <ul class="grid max-h-80 gap-2 overflow-y-auto p-1" aria-label="Matching foods">
             @for (product of suggestions(); track product.id) {
               <li>
                 <button

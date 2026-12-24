@@ -147,6 +147,24 @@ test('a recipe stored without the nutrition of its ingredients is left out', asy
   await expect(page.getByText('Smoothie')).toBeHidden();
 });
 
+test('a plain food is suggested before the dishes that contain it', async ({ page, request }) => {
+  const dishes = Array.from({ length: 40 }, (_, index) => `Cake with eggs ${index}`);
+  await Promise.all(
+    [...dishes, 'Egg, raw'].map((name) =>
+      request.post(`${EMULATOR}/v1/${DATABASE}/documents/foods`, {
+        headers: OWNER,
+        data: { fields: { name: { stringValue: name }, type: { stringValue: 'daily' } } },
+      }),
+    ),
+  );
+  await page.getByRole('button', { name: '+ New recipe' }).click();
+  await page.getByLabel('Add an ingredient').fill('eggs');
+
+  const suggestions = page.getByRole('list', { name: 'Matching foods' }).getByRole('listitem');
+  await expect(suggestions.first()).toHaveText('+ Egg, raw');
+  await expect(suggestions).toHaveCount(30);
+});
+
 test('one portion of a two-portion recipe counts as half of it', async ({ page }) => {
   await createRecipe(page, 'Overnight oats', 2, [
     ['Rolled oats', 80],
