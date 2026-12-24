@@ -8,7 +8,7 @@ import {
   Firestore,
   setDoc,
 } from '@angular/fire/firestore';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { Recipe, RecipeDraft } from './recipe.model';
 
 const RECIPES_PATH = 'users/me/recipes';
@@ -19,9 +19,18 @@ export class RecipeService {
 
   readonly recipesResource = rxResource({
     stream: () =>
-      collectionData(collection(this.firestore, RECIPES_PATH), { idField: 'id' }) as Observable<
-        Recipe[]
-      >,
+      (
+        collectionData(collection(this.firestore, RECIPES_PATH), { idField: 'id' }) as Observable<
+          Recipe[]
+        >
+      ).pipe(
+        // A recipe stored without the nutrition of its ingredients cannot be counted.
+        map((recipes) =>
+          recipes.filter(({ ingredients }) =>
+            ingredients?.every(({ nutritionPer100g }) => nutritionPer100g),
+          ),
+        ),
+      ),
   });
 
   save({ id, ...recipe }: RecipeDraft): Promise<void> {

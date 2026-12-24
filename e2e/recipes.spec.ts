@@ -123,6 +123,30 @@ test('a logged recipe counts as the sum of its ingredients', async ({ page }) =>
   await expect(carbsGoal(page)).toContainText('87.2 g');
 });
 
+test('a recipe stored without the nutrition of its ingredients is left out', async ({
+  page,
+  request,
+}) => {
+  const ingredient = { foodId: { stringValue: 'banana' }, grams: { integerValue: '100' } };
+  const response = await request.post(`${EMULATOR}/v1/${DATABASE}/documents/users/me/recipes`, {
+    headers: OWNER,
+    data: {
+      fields: {
+        name: { stringValue: 'Smoothie' },
+        portions: { integerValue: '1' },
+        ingredients: { arrayValue: { values: [{ mapValue: { fields: ingredient } }] } },
+      },
+    },
+  });
+  expect(response.ok()).toBe(true);
+
+  await createRecipe(page, 'Overnight oats', 1, [['Rolled oats', 100]]);
+  await page.getByLabel('Overnight oats portions').fill('1');
+
+  await expect(calorieStatus(page)).toContainText('389 kcal / 1,890 kcal');
+  await expect(page.getByText('Smoothie')).toBeHidden();
+});
+
 test('one portion of a two-portion recipe counts as half of it', async ({ page }) => {
   await createRecipe(page, 'Overnight oats', 2, [
     ['Rolled oats', 80],
