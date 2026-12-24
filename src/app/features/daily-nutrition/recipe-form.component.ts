@@ -19,6 +19,7 @@ import {
   FormField,
   FormRoot,
   max,
+  maxLength,
   min,
   minLength,
   required,
@@ -27,7 +28,7 @@ import {
 import { Product } from '../../services/product.model';
 import { DailyNutritionState } from './+state/daily-nutrition-state';
 import { amountLabel, macrosLabel } from './recipe-labels';
-import { Recipe } from './recipe.service';
+import { isIngredientFood, Recipe } from './recipe.service';
 
 /** What is being typed: a number is null while its field is empty. */
 interface RecipeDraft {
@@ -37,6 +38,10 @@ interface RecipeDraft {
 }
 
 const DEFAULT_GRAMS = 100;
+const MAXIMUM_GRAMS = 5000;
+const MAXIMUM_FOUND_PRODUCTS = 50;
+const PORTIONS_ERROR = 'Portions must be a whole number from 1 to 100.';
+const GRAMS_ERROR = 'Enter more than 0 g, up to 5,000 g.';
 
 @Component({
   selector: 'app-recipe-form',
@@ -58,13 +63,14 @@ const DEFAULT_GRAMS = 100;
         </h2>
       </div>
 
-      <div class="grid grid-cols-[1fr_96px] gap-3">
+      <div class="grid grid-cols-[1fr_6rem] gap-3">
         <label class="grid content-start gap-2 text-sm font-bold text-stone-600">
           <span>Name</span>
           <input
-            class="min-h-11 w-full min-w-0 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+            class="min-h-11 w-full min-w-0 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-hidden focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15 aria-invalid:border-red-800"
             type="text"
             autocomplete="off"
+            aria-required="true"
             aria-describedby="recipe-name-error"
             [attr.aria-invalid]="nameError() ? true : null"
             [formField]="recipeForm.name"
@@ -73,7 +79,7 @@ const DEFAULT_GRAMS = 100;
         <label class="grid content-start gap-2 text-sm font-bold text-stone-600">
           <span>Portions</span>
           <input
-            class="min-h-11 w-full min-w-0 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+            class="min-h-11 w-full min-w-0 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-hidden focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15 aria-invalid:border-red-800"
             type="number"
             aria-describedby="recipe-portions-error"
             [attr.aria-invalid]="portionsError() ? true : null"
@@ -82,10 +88,14 @@ const DEFAULT_GRAMS = 100;
         </label>
       </div>
       @if (nameError(); as error) {
-        <p id="recipe-name-error" class="text-sm font-bold text-red-800">{{ error }}</p>
+        <p id="recipe-name-error" role="alert" class="text-sm font-bold text-red-800">
+          {{ error }}
+        </p>
       }
       @if (portionsError(); as error) {
-        <p id="recipe-portions-error" class="text-sm font-bold text-red-800">{{ error }}</p>
+        <p id="recipe-portions-error" role="alert" class="text-sm font-bold text-red-800">
+          {{ error }}
+        </p>
       }
 
       <h3 class="font-black">Ingredients</h3>
@@ -109,12 +119,11 @@ const DEFAULT_GRAMS = 100;
               </div>
               <div class="relative">
                 <input
-                  class="min-h-10 w-22 rounded-lg border border-stone-900/20 bg-white pr-7 pl-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+                  class="min-h-10 w-22 rounded-lg border border-stone-900/20 bg-white pr-7 pl-3 text-base font-extrabold text-stone-900 outline-hidden focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15 aria-invalid:border-red-800"
                   type="number"
                   [attr.aria-label]="ingredient.product.name + ' in grams'"
-                  [attr.aria-invalid]="
-                    recipeForm.ingredients[index].grams().invalid() ? true : null
-                  "
+                  [attr.aria-invalid]="gramsErrors()[index] ? true : null"
+                  [attr.aria-describedby]="'recipe-grams-error-' + index"
                   [formField]="recipeForm.ingredients[index].grams"
                 />
                 <span
@@ -131,6 +140,15 @@ const DEFAULT_GRAMS = 100;
               >
                 <span aria-hidden="true">×</span>
               </button>
+              @if (gramsErrors()[index]; as error) {
+                <p
+                  class="w-full text-sm font-bold text-red-800"
+                  role="alert"
+                  [id]="'recipe-grams-error-' + index"
+                >
+                  {{ error }}
+                </p>
+              }
             </li>
           }
         </ul>
@@ -140,39 +158,37 @@ const DEFAULT_GRAMS = 100;
           <p class="mt-1 text-sm font-semibold text-stone-500">Search a food to add it in grams.</p>
         </div>
       }
-      @if (gramsError(); as error) {
-        <p class="text-sm font-bold text-red-800" role="alert">{{ error }}</p>
-      }
 
       <div>
         <input
           #searchInput
-          class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none placeholder:text-stone-500 focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+          class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-hidden placeholder:text-stone-500 focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15 aria-invalid:border-red-800"
           type="search"
           aria-label="Add an ingredient"
+          aria-describedby="recipe-ingredients-error"
+          [attr.aria-invalid]="ingredientsError() ? true : null"
           placeholder="+ Add an ingredient…"
           [value]="state.searchSignal()"
           (input)="state.setSearchTerm(searchInput.value)"
           (keydown.enter)="$event.preventDefault()"
         />
         <p class="text-sm font-semibold text-stone-500" role="status">{{ searchStatus() }}</p>
-        @if (foundProducts().length) {
+        @if (shownProducts().length) {
           <ul
             class="mt-2 max-h-72 overflow-y-auto rounded-lg border border-stone-900/10 bg-white"
             aria-label="Foods found"
           >
-            @for (product of foundProducts(); track product.id) {
+            @for (found of shownProducts(); track found.product.id) {
               <li>
                 <button
-                  class="w-full px-3 py-2 text-left hover:bg-teal-50 focus-visible:bg-teal-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
+                  class="relative w-full px-3 py-2 text-left hover:bg-teal-50 focus-visible:bg-teal-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
                   type="button"
-                  [attr.aria-label]="'Add ' + product.name"
-                  (click)="addIngredient(product)"
+                  (click)="addIngredient(found.product)"
                 >
-                  <span class="block font-extrabold">{{ product.name }}</span>
-                  <span class="text-xs font-semibold text-stone-500">{{
-                    per100gLabel(product)
-                  }}</span>
+                  <span class="block font-extrabold"
+                    ><span class="sr-only">Add </span>{{ found.product.name }}</span
+                  >
+                  <span class="text-xs font-semibold text-stone-500">{{ found.nutrition }}</span>
                 </button>
               </li>
             }
@@ -180,6 +196,11 @@ const DEFAULT_GRAMS = 100;
         }
       </div>
 
+      <p class="sr-only" role="status">
+        @if (nutrition(); as nutrition) {
+          Per portion: {{ nutrition.portionCalories }}, {{ nutrition.portionMacros }}
+        }
+      </p>
       @if (nutrition(); as nutrition) {
         <div
           class="rounded-lg border border-teal-800/15 bg-teal-50 px-4 py-3 text-teal-950"
@@ -200,6 +221,7 @@ const DEFAULT_GRAMS = 100;
 
       @if (ingredientsError(); as error) {
         <p
+          id="recipe-ingredients-error"
           class="rounded-lg border border-red-500/30 bg-red-50 px-3 py-2.5 text-sm font-bold text-red-800"
           role="alert"
         >
@@ -215,17 +237,18 @@ const DEFAULT_GRAMS = 100;
         </p>
       }
 
+      <p class="sr-only" role="status">{{ recipeForm().submitting() ? 'Saving…' : '' }}</p>
       <div class="grid grid-cols-2 gap-3">
         <button
           class="min-h-10 rounded-lg border border-stone-900/15 bg-white px-4 text-sm font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
           type="button"
-          (click)="closed.emit()"
+          (click)="cancelled.emit()"
         >
           Cancel
         </button>
-        <!-- aria-disabled keeps the button reachable: pressing it again repeats the reason. -->
+        <!-- aria-disabled keeps the button reachable: pressing it again leads back to the error. -->
         <button
-          class="min-h-10 rounded-lg bg-teal-700 px-4 text-sm font-black text-white hover:bg-teal-800 aria-disabled:bg-stone-200 aria-disabled:text-stone-500"
+          class="min-h-10 rounded-lg bg-teal-700 px-4 text-sm font-black text-white hover:bg-teal-800 aria-disabled:bg-stone-200 aria-disabled:text-stone-600"
           type="submit"
           [attr.aria-disabled]="saveRefused() || recipeForm().submitting() ? true : null"
         >
@@ -238,7 +261,8 @@ const DEFAULT_GRAMS = 100;
 export class RecipeFormComponent {
   /** The recipe to edit; none to create one. */
   readonly recipe = input<Recipe>();
-  readonly closed = output<void>();
+  readonly saved = output<void>();
+  readonly cancelled = output<void>();
 
   protected readonly state = inject(DailyNutritionState);
   private readonly injector = inject(Injector);
@@ -260,43 +284,53 @@ export class RecipeFormComponent {
       validate(path.name, ({ value }) =>
         value().trim() ? undefined : { kind: 'required', message: 'Give the recipe a name.' },
       );
-      const portions = { message: 'Portions must be between 1 and 100.' };
+      maxLength(path.name, 100, { message: 'Keep the name to 100 characters or fewer.' });
+      const portions = { message: PORTIONS_ERROR };
       required(path.portions, portions);
       min(path.portions, 1, portions);
       max(path.portions, 100, portions);
+      validate(path.portions, ({ value }) =>
+        Number.isInteger(value()) ? undefined : { kind: 'integer', message: PORTIONS_ERROR },
+      );
       minLength(path.ingredients, 1, {
         message: 'Add at least one ingredient to save this recipe.',
       });
       applyEach(path.ingredients, (ingredient) => {
-        const grams = { message: 'Each ingredient needs between 1 and 5,000 g.' };
-        required(ingredient.grams, grams);
-        min(ingredient.grams, 1, grams);
-        max(ingredient.grams, 5000, grams);
+        validate(ingredient.grams, ({ value }) => {
+          const grams = value() ?? 0;
+          return grams > 0 && grams <= MAXIMUM_GRAMS
+            ? undefined
+            : { kind: 'grams', message: GRAMS_ERROR };
+        });
       });
     },
     {
       submission: {
         action: () => this.save(),
-        onInvalid: (field) => field().errorSummary()[0]?.fieldTree().focusBoundControl(),
+        onInvalid: () => this.showErrors(),
       },
     },
   );
 
   protected readonly saveFailed = signal(false);
 
-  protected readonly nameError = computed(() => shownError(this.recipeForm.name()));
-  protected readonly portionsError = computed(() => shownError(this.recipeForm.portions()));
-  protected readonly ingredientsError = computed(() => shownError(this.recipeForm.ingredients()));
-  protected readonly gramsError = computed(
-    () =>
-      this.draft()
-        .ingredients.map((_, index) => shownError(this.recipeForm.ingredients[index].grams()))
-        .find(Boolean) ?? '',
+  /** Errors wait for a first refused save: shown on blur, they would move the pressed button. */
+  private readonly saveAttempted = signal(false);
+
+  protected readonly nameError = computed(() => this.shownError(this.recipeForm.name()));
+  protected readonly portionsError = computed(() =>
+    this.shownError(this.recipeForm.portions(), PORTIONS_ERROR),
   );
-  protected readonly saveRefused = computed(() =>
-    Boolean(
-      this.nameError() || this.portionsError() || this.ingredientsError() || this.gramsError(),
+  protected readonly ingredientsError = computed(() =>
+    this.shownError(this.recipeForm.ingredients()),
+  );
+  protected readonly gramsErrors = computed(() =>
+    this.draft().ingredients.map((_, index) =>
+      this.shownError(this.recipeForm.ingredients[index].grams(), GRAMS_ERROR),
     ),
+  );
+  protected readonly saveRefused = computed(
+    () => this.saveAttempted() && this.recipeForm().invalid(),
   );
 
   private readonly isSearching = computed(
@@ -305,16 +339,26 @@ export class RecipeFormComponent {
       this.state.searchSignal().toLocaleLowerCase() !== this.state.searchLowerCase(),
   );
 
-  protected readonly foundProducts = computed<ReadonlyArray<Product>>(() => {
+  private readonly foundProducts = computed<ReadonlyArray<Product>>(() => {
     if (!this.state.searchSignal().trim() || this.isSearching()) return [];
     const added = new Set(this.draft().ingredients.map(({ product }) => product.id));
-    return this.state.filteredProducts().filter(({ id }) => !added.has(id));
+    return this.state
+      .filteredProducts()
+      .filter((product) => !added.has(product.id) && isIngredientFood(product));
   });
+
+  protected readonly shownProducts = computed(() =>
+    this.foundProducts()
+      .slice(0, MAXIMUM_FOUND_PRODUCTS)
+      .map((product) => ({ product, nutrition: this.per100gLabel(product) })),
+  );
 
   protected readonly searchStatus = computed(() => {
     if (!this.state.searchSignal().trim()) return '';
     if (this.isSearching()) return 'Searching…';
     const count = this.foundProducts().length;
+    if (count > MAXIMUM_FOUND_PRODUCTS)
+      return `First ${MAXIMUM_FOUND_PRODUCTS} of ${count} foods found`;
     return count ? `${count} food${count === 1 ? '' : 's'} found` : 'No other food found';
   });
 
@@ -369,6 +413,28 @@ export class RecipeFormComponent {
     this.searchInput().nativeElement.focus();
   }
 
+  private showErrors(): void {
+    this.saveAttempted.set(true);
+    // Once the errors are in the page, so that the focused field is read with its error.
+    afterNextRender(
+      () => {
+        const [error] = this.recipeForm().errorSummary();
+        if (error?.kind === 'minLength') this.searchInput().nativeElement.focus();
+        else error?.fieldTree().focusBoundControl();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** `fallback` is for what the browser cannot read as a number: that error has no message. */
+  private shownError(
+    field: { errors(): ReadonlyArray<{ readonly message?: string }> },
+    fallback = '',
+  ): string {
+    const [error] = this.saveAttempted() ? field.errors() : [];
+    return error ? (error.message ?? fallback) : '';
+  }
+
   private async save(): Promise<undefined> {
     this.saveFailed.set(false);
     try {
@@ -377,7 +443,7 @@ export class RecipeFormComponent {
         ...this.toRecipe(),
       });
       // Cancelled while saving: there is no form left to close.
-      if (!this.destroyRef.destroyed) this.closed.emit();
+      if (!this.destroyRef.destroyed) this.saved.emit();
     } catch (error) {
       console.error(error);
       this.saveFailed.set(true);
@@ -392,11 +458,4 @@ export class RecipeFormComponent {
       ingredients: ingredients.map(({ product, grams }) => ({ product, grams: grams ?? 0 })),
     };
   }
-}
-
-function shownError(field: {
-  touched(): boolean;
-  errors(): ReadonlyArray<{ readonly message?: string }>;
-}): string {
-  return (field.touched() && field.errors()[0]?.message) || '';
 }

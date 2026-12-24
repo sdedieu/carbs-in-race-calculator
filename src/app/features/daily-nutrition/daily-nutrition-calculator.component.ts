@@ -173,8 +173,13 @@ const HOST_BINDINGS = { class: 'block' };
         carbohydrates fill the calories remaining in the 90–100% target range.
       </p>
 
+      <p class="sr-only" role="status">{{ recipeMessage() }}</p>
       @if (recipeForm(); as form) {
-        <app-recipe-form [recipe]="form.recipe" (closed)="closeRecipeForm()" />
+        <app-recipe-form
+          [recipe]="form.recipe"
+          (saved)="closeRecipeForm('Recipe saved.')"
+          (cancelled)="closeRecipeForm()"
+        />
       } @else {
         <section
           class="min-w-0 rounded-lg border border-stone-900/10 bg-white/90 p-4 shadow-xl shadow-stone-900/5 lg:p-5"
@@ -186,12 +191,7 @@ const HOST_BINDINGS = { class: 'block' };
               <p class="mb-2 text-xs font-extrabold tracking-widest text-teal-700 uppercase">
                 Quantities in grams
               </p>
-              <h2
-                #dayTitle
-                id="daily-food-plan-title"
-                class="text-2xl font-black outline-none"
-                tabindex="-1"
-              >
+              <h2 #dayTitle id="daily-food-plan-title" class="text-2xl font-black" tabindex="-1">
                 Build your day
               </h2>
             </div>
@@ -230,14 +230,14 @@ const HOST_BINDINGS = { class: 'block' };
 
           <div class="relative mb-3 max-w-md">
             <input
-              class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+              class="min-h-11 w-full placeholder:text-stone-500 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-hidden focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
               type="search"
               [attr.aria-label]="activeTab() === 'foods' ? 'Search food' : 'Search recipes'"
               [placeholder]="activeTab() === 'foods' ? 'Search food...' : 'Search recipes…'"
               (input)="setSearch($event)"
-              [value]="searchSignal()"
+              [value]="activeTab() === 'foods' ? searchSignal() : recipeSearch()"
             />
-            @if (isLoading()) {
+            @if (activeTab() === 'foods' && isLoading()) {
               <svg
                 class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
                 xmlns="http://www.w3.org/2000/svg"
@@ -261,6 +261,14 @@ const HOST_BINDINGS = { class: 'block' };
             }
           </div>
 
+          @if (recipesError(); as error) {
+            <p
+              class="mb-3 rounded-lg border border-red-500/30 bg-red-50 px-3 py-2.5 text-sm font-bold text-red-800"
+              role="alert"
+            >
+              {{ error }}
+            </p>
+          }
           @if (activeTab() === 'foods') {
             <p class="mb-3 text-sm font-semibold text-stone-500">
               Nutrition reference values shown for every food are per 100 g.
@@ -280,14 +288,13 @@ const HOST_BINDINGS = { class: 'block' };
               }
             </div>
           } @else {
-            @if (recipesError(); as error) {
-              <p
-                class="mb-3 rounded-lg border border-red-500/30 bg-red-50 px-3 py-2.5 text-sm font-bold text-red-800"
-                role="alert"
-              >
-                {{ error }}
-              </p>
-            }
+            <p class="sr-only" role="status">
+              {{
+                recipeSearch().trim()
+                  ? recipeRows().length + ' of ' + recipes().length + ' recipes found'
+                  : ''
+              }}
+            </p>
             @if (recipeRows().length) {
               <div class="grid gap-3 lg:grid-cols-2" role="list" aria-label="Your recipes">
                 @for (row of recipeRows(); track row.recipe.id) {
@@ -302,9 +309,15 @@ const HOST_BINDINGS = { class: 'block' };
                   />
                 }
               </div>
-            } @else if (!recipesError()) {
+            } @else if (!recipesLoadFailed()) {
               <p class="text-sm font-semibold text-stone-500">
-                {{ recipes().length ? 'No recipe matches your search.' : 'No recipe yet.' }}
+                {{
+                  recipesLoading()
+                    ? 'Loading your recipes…'
+                    : recipes().length
+                      ? 'No recipe matches your search.'
+                      : 'No recipe yet.'
+                }}
               </p>
             }
             <button
@@ -330,8 +343,13 @@ export class DailyNutritionCalculatorComponent {
   /** The open recipe form, with the recipe it edits if any. */
   protected readonly recipeForm = signal<{ readonly recipe?: Recipe } | undefined>(undefined);
   private readonly deleteFailed = signal(false);
+  /** What just happened to a recipe, for screen readers. */
+  protected readonly recipeMessage = signal('');
 
   protected readonly recipes = this.state.recipes;
+  protected readonly recipesLoadFailed = this.state.recipesLoadFailed;
+  protected readonly recipesLoading = this.state.recipesLoading;
+  protected readonly recipeSearch = this.state.recipeSearch;
   protected readonly filteredProducts = this.state.filteredProducts;
   protected readonly calorieTarget = this.state.calorieTarget;
   protected readonly bodyMassKg = this.state.bodyMassKg;
@@ -440,13 +458,15 @@ export class DailyNutritionCalculatorComponent {
   );
 
   protected readonly recipesError = computed(() => {
-    if (this.state.recipesLoadFailed()) return 'Your recipes could not be loaded.';
-    return this.deleteFailed() ? 'The recipe could not be deleted. Please try again.' : '';
+    if (this.state.recipesLoadFailed())
+      return 'Your recipes could not be loaded, and are not counted in your day. Reload the page to try again.';
+    if (this.deleteFailed()) return 'The recipe could not be deleted. Please try again.';
+    return this.state.someRecipesUnreadable() ? 'Some of your recipes could not be read.' : '';
   });
 
   protected readonly tabClasses = computed(() => {
     const base = 'min-h-9 rounded-md border px-3 text-sm font-black';
-    const active = `${base} border-stone-900/10 bg-white text-teal-700`;
+    const active = `${base} border-teal-700 bg-white text-teal-700`;
     const inactive = `${base} border-transparent text-stone-600 hover:text-stone-900`;
 
     return {
@@ -473,22 +493,29 @@ export class DailyNutritionCalculatorComponent {
 
   protected openRecipeForm(recipe?: Recipe): void {
     this.state.setSearchTerm(''); // the form uses the same search, for its ingredients
+    this.deleteFailed.set(false);
+    this.recipeMessage.set('');
     this.recipeForm.set({ recipe });
   }
 
-  protected closeRecipeForm(): void {
+  protected closeRecipeForm(message = ''): void {
+    this.recipeMessage.set(message);
+    this.state.setRecipeSearchTerm(''); // it could hide the saved recipe
     this.state.setSearchTerm('');
     this.recipeForm.set(undefined);
-    this.focusDayTitle();
+    afterNextRender(() => this.dayTitle()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected async deleteRecipe({ id, name }: Recipe): Promise<void> {
     if (!confirm(`Delete the recipe "${name}"? This cannot be undone.`)) return;
 
     this.deleteFailed.set(false);
+    this.recipeMessage.set('');
+    // The row goes before the server answers, with its focused button.
+    this.dayTitle()?.nativeElement.focus();
     try {
       await this.state.deleteRecipe(id);
-      this.focusDayTitle();
+      this.recipeMessage.set('Recipe deleted.');
     } catch (error) {
       console.error(error);
       this.deleteFailed.set(true);
@@ -496,16 +523,12 @@ export class DailyNutritionCalculatorComponent {
   }
 
   protected setSearch(event: Event): void {
-    this.state.setSearchTerm(this.inputValue(event));
+    if (this.activeTab() === 'foods') this.state.setSearchTerm(this.inputValue(event));
+    else this.state.setRecipeSearchTerm(this.inputValue(event));
   }
 
   protected resetPlan(): void {
     this.state.resetPlan();
-  }
-
-  /** The pressed button is gone from the page: keep the keyboard focus nearby. */
-  private focusDayTitle(): void {
-    afterNextRender(() => this.dayTitle()?.nativeElement.focus(), { injector: this.injector });
   }
 
   private goalCardClasses(toneClass: string): string {

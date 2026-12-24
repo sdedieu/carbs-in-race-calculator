@@ -17,6 +17,8 @@ export const TEST_RECIPE: Recipe = {
 
 export class RecipeServiceStub {
   readonly recipes = signal<ReadonlyArray<Recipe>>([TEST_RECIPE]);
+  readonly someUnreadable = signal(false);
+  readonly isLoading = signal(false);
   readonly loadFailed = signal(false);
 
   async save(recipe: Recipe): Promise<void> {

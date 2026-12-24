@@ -40,6 +40,7 @@ export class DailyNutritionState {
     this.productService.createEmptyQuantities(this.productService.dailyProducts()),
   );
   private readonly recipePortionsSignal = signal<Readonly<Record<Recipe['id'], number>>>({});
+  private readonly recipeSearchSignal = signal('');
   readonly searchSignal = this.productService.search;
   readonly searchLowerCase = this.productService.searchLowerCase;
   readonly isLoading = computed(
@@ -51,8 +52,12 @@ export class DailyNutritionState {
   readonly products = computed(() => this.productService.dailyProducts());
   readonly filteredProducts = computed(() => searchByName(this.products(), this.searchLowerCase()));
   readonly recipes = this.recipeService.recipes;
+  readonly recipesLoading = this.recipeService.isLoading;
   readonly recipesLoadFailed = this.recipeService.loadFailed;
-  readonly filteredRecipes = computed(() => searchByName(this.recipes(), this.searchLowerCase()));
+  readonly someRecipesUnreadable = this.recipeService.someUnreadable;
+  /** Apart from the food search, which reads the whole food catalog. */
+  readonly recipeSearch = this.recipeSearchSignal.asReadonly();
+  readonly filteredRecipes = computed(() => searchByName(this.recipes(), this.recipeSearch()));
   readonly calorieTarget = computed(() => this.calorieTargetSignal());
   readonly bodyMassKg = computed(() => this.bodyMassKgSignal());
 
@@ -175,6 +180,10 @@ export class DailyNutritionState {
 
   deleteRecipe(recipeId: Recipe['id']): Promise<void> {
     return this.recipeService.delete(recipeId);
+  }
+
+  setRecipeSearchTerm(searchTerm: string): void {
+    this.recipeSearchSignal.set(searchTerm);
   }
 
   setSearchTerm(searchTerm: string): void {

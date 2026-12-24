@@ -28,20 +28,23 @@ const HOST_BINDINGS = { class: 'block min-w-0' };
         <label class="grid shrink-0 gap-1.5 text-sm font-bold text-stone-600">
           <span>Portions</span>
           <input
-            class="min-h-11 w-[72px] rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+            #portionsInput
+            class="min-h-11 w-18 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-hidden focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
             type="number"
             min="0"
             max="100"
             step="0.5"
             [attr.aria-label]="recipe().name + ' portions'"
             [value]="portions()"
-            (input)="portionsChange.emit($any($event.target).value)"
+            (input)="portionsChange.emit(portionsInput.value)"
+            (change)="portionsInput.value = portions().toString()"
           />
         </label>
       </div>
 
       <p
         class="rounded-md bg-stone-100 px-3 py-2 text-xs font-semibold text-stone-600"
+        role="status"
         data-test="recipe-nutrition"
       >
         {{ nutritionLabel() }}

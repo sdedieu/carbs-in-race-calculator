@@ -6,8 +6,10 @@ import {
   setInputValue,
 } from '../../testing/dom-testing';
 import { provideProductServiceStub } from '../../testing/product-service.stub';
-import { provideRecipeServiceStub } from '../../testing/recipe-service.stub';
+import { ProductService } from '../../services/product.service';
+import { provideRecipeServiceStub, RecipeServiceStub } from '../../testing/recipe-service.stub';
 import { DailyNutritionCalculatorComponent } from './daily-nutrition-calculator.component';
+import { RecipeService } from './recipe.service';
 
 describe('Daily nutrition calculator', () => {
   beforeEach(async () => {
@@ -158,5 +160,50 @@ describe('Daily nutrition calculator', () => {
 
     expect(normalizedText(page)).toContain('Recipes (1)');
     vi.unstubAllGlobals();
+  });
+
+  it('says when recipes cannot be loaded, also next to the foods', () => {
+    const recipes = TestBed.inject(RecipeService) as unknown as RecipeServiceStub;
+    recipes.loadFailed.set(true);
+    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
+    fixture.detectChanges();
+
+    expect(normalizedText(fixture.nativeElement.querySelector('[role="alert"]'))).toContain(
+      'Your recipes could not be loaded',
+    );
+  });
+
+  it('says when a recipe could not be deleted', async () => {
+    vi.stubGlobal('confirm', () => true);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const recipes = TestBed.inject(RecipeService) as unknown as RecipeServiceStub;
+    vi.spyOn(recipes, 'delete').mockRejectedValue(new Error('denied'));
+    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+
+    getButtonByName(page, 'Recipes (1)').click();
+    fixture.detectChanges();
+    getButtonByName(page, 'Delete Banana oats').click();
+    await fixture.whenStable();
+
+    expect(normalizedText(page.querySelector('[role="alert"]')!)).toBe(
+      'The recipe could not be deleted. Please try again.',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('searches recipes without reading the food catalog', () => {
+    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+
+    getButtonByName(page, 'Recipes (1)').click();
+    fixture.detectChanges();
+    setInputValue(getInputByLabel(page, 'Search recipes'), 'bolognese');
+    fixture.detectChanges();
+
+    expect(normalizedText(page)).toContain('No recipe matches your search.');
+    expect(TestBed.inject(ProductService).search()).toBe('');
   });
 });
