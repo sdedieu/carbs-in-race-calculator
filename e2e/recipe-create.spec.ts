@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import {
+  findStored,
   holdFirestore,
   openEverydayNutrition,
+  RECIPES,
+  refuseRecipes,
   saveFood,
   setWritesAllowed,
   useFoods,
@@ -77,6 +80,22 @@ test('a new recipe is a favorite, found by the food search and kept after a relo
   await page.getByLabel('Search food').fill('overnight');
   await expect(page.getByLabel('Overnight oats amount in grams')).toBeVisible();
   await expect(library.getByRole('listitem')).toHaveCount(1);
+});
+
+test('a recipe is stored with the recipes of the rider, not in the food catalogue', async ({
+  page,
+}) => {
+  await createOvernightOats(page);
+
+  await expect.poll(() => findStored('Overnight oats', RECIPES)).toHaveLength(1);
+  expect(await findStored('Overnight oats')).toHaveLength(0);
+});
+
+test('foods are still found when Firestore refuses the recipes', async ({ page }) => {
+  await refuseRecipes();
+  await page.getByLabel('Search food').fill('oats');
+  await page.getByLabel('Rolled oats amount in grams').fill('100');
+  await expect(page.getByText('389 kcal / 1,890 kcal', { exact: true })).toBeVisible();
 });
 
 test('a rider composes a recipe with the keyboard only', async ({ page }) => {

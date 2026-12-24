@@ -144,7 +144,7 @@ export function isRecipe(product: Product): product is Recipe {
   return product.kind === 'recipe';
 }
 
-/** The recipe to update is no longer in the catalogue. */
+/** The recipe to update no longer exists. */
 export class RecipeDeletedError extends Error {}
 
 /** Some ingredients of the recipe to save are no longer in the catalogue. */

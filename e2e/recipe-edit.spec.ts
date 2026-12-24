@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { deleteFood, openEverydayNutrition, saveFood, useFoods } from './firestore-emulator';
+import {
+  deleteFood,
+  openEverydayNutrition,
+  RECIPES,
+  saveFood,
+  useFoods,
+} from './firestore-emulator';
 import { createOvernightOats, GREEK_YOGURT, ROLLED_OATS } from './overnight-oats';
 
 test.beforeEach(async ({ page }) => {
@@ -108,7 +114,7 @@ test('a recipe deleted in the meantime is not saved again', async ({ page }) => 
   await page.getByRole('button', { name: 'Edit Overnight oats' }).click();
   const form = page.getByRole('form', { name: 'Edit recipe' });
   await expect(form.getByLabel('Rolled oats weight in grams')).toHaveValue('80');
-  await deleteFood('Overnight oats');
+  await deleteFood('Overnight oats', RECIPES);
   await form.getByRole('button', { name: 'Save recipe' }).click();
 
   await expect(

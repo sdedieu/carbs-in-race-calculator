@@ -12,7 +12,7 @@ import {
   RecipeIngredientDraft,
   RecipeSummary,
 } from './product.model';
-import { EMPTY, map, Observable, of } from 'rxjs';
+import { catchError, combineLatest, EMPTY, map, Observable, of } from 'rxjs';
 import {
   Firestore,
   FirestoreError,
@@ -43,6 +43,9 @@ export const EMPTY_NUTRITION: Nutrition = Object.freeze({
   magnesium: 0,
   calcium: 0,
 });
+
+/** The recipes of the rider; their ingredients are foods of the catalogue. */
+const RECIPES_PATH = 'users/me/recipes';
 
 export function addNutrition(left: Nutrition, right: Nutrition): Nutrition {
   return {
@@ -94,10 +97,21 @@ export class ProductService {
       search: this.searchLowerCase(),
     }),
     stream: ({ params: { search } }) => {
-      const productsCollection = collection(this.firestore, 'foods');
+      const read = (path: string) =>
+        collectionData(collection(this.firestore, path), { idField: 'id' }) as Observable<
+          Product[]
+        >;
+      const recipes$ = () =>
+        read(RECIPES_PATH).pipe(
+          // Recipes that cannot be read must not take the food search down.
+          catchError((error) => {
+            console.error('The recipes could not be loaded', error);
+            return of([]);
+          }),
+        );
 
       const products$ = search
-        ? (collectionData(productsCollection, { idField: 'id' }) as Observable<Product[]>)
+        ? combineLatest([read('foods'), recipes$()]).pipe(map((products) => products.flat()))
         : of([]);
 
       return products$.pipe(
@@ -228,32 +242,35 @@ export class ProductService {
     return deleteDoc(doc(this.firestore, `users/me/favorites/${id}`));
   }
 
-  /** Whether another food of the whole catalogue (race-only ones too) has this name, ignoring case. */
+  /** Whether another recipe or food (race-only ones too) has this name, ignoring case. */
   async isNameTaken(name: string, exceptId?: ProductId): Promise<boolean> {
     // Read afresh: the foods in memory are only those already searched for, and may be outdated.
-    const foods = await getDocs(collection(this.firestore, 'foods'));
+    const [foods, recipes] = await Promise.all([
+      getDocs(collection(this.firestore, 'foods')),
+      getDocs(collection(this.firestore, RECIPES_PATH)),
+    ]);
     const normalize = (value: string) => value.trim().toLocaleLowerCase();
-    return foods.docs.some(
+    return [...foods.docs, ...recipes.docs].some(
       (food) => food.id !== exceptId && normalize(food.get('name')) === normalize(name),
     );
   }
 
-  /** Stores the recipe as a food of the catalogue and adds it to the favorites. */
+  /** Stores the recipe and adds it to the favorites. */
   async createRecipe(draft: RecipeDraft): Promise<void> {
     const recipe = await this.toRecipeDocument(draft);
-    const { id } = doc(collection(this.firestore, 'foods'));
+    const { id } = doc(collection(this.firestore, RECIPES_PATH));
     const batch = writeBatch(this.firestore);
-    batch.set(doc(this.firestore, `foods/${id}`), recipe);
+    batch.set(doc(this.firestore, `${RECIPES_PATH}/${id}`), recipe);
     batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
     await batch.commit();
   }
 
-  /** Replaces the recipe in the catalogue, and its copy in the favorites if it is one. */
+  /** Replaces the recipe, and its copy in the favorites if it is one. */
   async updateRecipe({ id, isFavorite }: Recipe, draft: RecipeDraft): Promise<void> {
     const recipe = await this.toRecipeDocument(draft);
     const batch = writeBatch(this.firestore);
     // Unlike `set`, `update` is refused when the recipe no longer exists.
-    batch.update(doc(this.firestore, `foods/${id}`), { ...recipe });
+    batch.update(doc(this.firestore, `${RECIPES_PATH}/${id}`), { ...recipe });
     if (isFavorite) batch.set(doc(this.firestore, `users/me/favorites/${id}`), recipe);
     try {
       await batch.commit();
@@ -305,10 +322,10 @@ export class ProductService {
     };
   }
 
-  /** Removes the recipe from the catalogue and from the favorites. */
+  /** Removes the recipe, from the favorites too. */
   async deleteRecipe({ id }: Product): Promise<void> {
     const batch = writeBatch(this.firestore);
-    batch.delete(doc(this.firestore, `foods/${id}`));
+    batch.delete(doc(this.firestore, `${RECIPES_PATH}/${id}`));
     batch.delete(doc(this.firestore, `users/me/favorites/${id}`));
     await batch.commit();
     // `products` keeps every food already searched, so the deleted one must be dropped by hand.

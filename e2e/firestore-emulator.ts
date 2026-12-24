@@ -20,6 +20,9 @@ const NO_NUTRITION: Nutrition = {
   calcium: 0,
 };
 
+const FOODS = 'foods';
+export const RECIPES = 'users/me/recipes';
+
 /** An everyday food unless `type` says otherwise; nutrients left out are 0. */
 export type SeedFood = Pick<Product, 'id' | 'name' | 'kind'> &
   Partial<Pick<Product, 'type'>> & { readonly nutritionPer100g: Partial<Nutrition> };
@@ -31,12 +34,13 @@ export async function useFoods(page: Page, foods: ReadonlyArray<SeedFood>): Prom
   await page.addInitScript(() => localStorage.setItem('firestoreEmulator', 'true'));
 }
 
-/** Adds a food to the catalogue, or replaces the one with the same id. */
+/** Adds a food to the catalogue, or a recipe to the rider's; replaces the one with the same id. */
 export async function saveFood(food: SeedFood): Promise<void> {
   const { id, name, kind, type = 'daily', nutritionPer100g } = food;
-  await send('PATCH', `/v1/${DOCUMENTS_PATH}/foods/${id}`, {
+  const isRecipe = kind === 'recipe';
+  await send('PATCH', `/v1/${DOCUMENTS_PATH}/${isRecipe ? RECIPES : FOODS}/${id}`, {
     fields: {
-      ...(kind === 'recipe' && { ingredients: { arrayValue: {} } }),
+      ...(isRecipe && { ingredients: { arrayValue: {} } }),
       name: { stringValue: name },
       kind: { stringValue: kind },
       type: { stringValue: type },
@@ -54,13 +58,21 @@ export async function saveFood(food: SeedFood): Promise<void> {
   });
 }
 
-/** Deletes a food from the catalogue only, as if someone else had. */
-export async function deleteFood(name: string): Promise<void> {
-  const { documents } = (await send('GET', `/v1/${DOCUMENTS_PATH}/foods`)) as {
-    documents: { name: string; fields: { name: { stringValue: string } } }[];
+/** The stored foods or recipes with this name. */
+export async function findStored(
+  name: string,
+  collection = FOODS,
+): Promise<ReadonlyArray<{ readonly name: string }>> {
+  const { documents = [] } = (await send('GET', `/v1/${DOCUMENTS_PATH}/${collection}`)) as {
+    documents?: { name: string; fields: { name: { stringValue: string } } }[];
   };
-  const food = documents.find(({ fields }) => fields.name.stringValue === name);
-  if (!food) throw new Error(`No food named ${name}`);
+  return documents.filter(({ fields }) => fields.name.stringValue === name);
+}
+
+/** Deletes a food or a recipe, but not its favorite, as if someone else had. */
+export async function deleteFood(name: string, collection = FOODS): Promise<void> {
+  const [food] = await findStored(name, collection);
+  if (!food) throw new Error(`Nothing named ${name} in ${collection}`);
   await send('DELETE', `/v1/${food.name}`);
 }
 
@@ -72,12 +84,23 @@ export async function waitForStoredFavorite(id: string): Promise<void> {
 }
 
 /** Makes Firestore refuse, or accept again, what the page writes. */
-export async function setWritesAllowed(allowed: boolean): Promise<void> {
+export function setWritesAllowed(allowed: boolean): Promise<void> {
+  return setRules(`match /{document=**} { allow read; allow write: if ${allowed}; }`);
+}
+
+/** Makes Firestore refuse every access to the recipes, until `setWritesAllowed` is called. */
+export function refuseRecipes(): Promise<void> {
+  return setRules(`
+    match /foods/{food} { allow read, write; }
+    match /users/me/favorites/{favorite} { allow read, write; }`);
+}
+
+async function setRules(rules: string): Promise<void> {
   const content = `
     rules_version = '2';
     service cloud.firestore {
       match /databases/{database}/documents {
-        match /{document=**} { allow read; allow write: if ${allowed}; }
+        ${rules}
       }
     }`;
   await send('PUT', `/emulator/v1/projects/${PROJECT_ID}:securityRules`, {
