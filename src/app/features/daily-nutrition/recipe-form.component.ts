@@ -34,6 +34,9 @@ const DEFAULT_INGREDIENT_GRAMS = 100;
 /** How long the rider must pause for the nutrition to be announced. */
 const ANNOUNCEMENT_DELAY_MS = 1000;
 
+const formatWhole = (value: number) =>
+  new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value);
+
 // A field that is empty or holds no number is NaN, hence invalid.
 const isValidWeight = (grams: number) => grams >= 1 && grams <= 5000;
 const isValidPortions = (portions: number) =>
@@ -54,35 +57,64 @@ interface RecipeErrors {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form
-      class="grid gap-5 rounded-lg border border-stone-900/10 bg-white p-4"
+      class="grid max-w-2xl gap-4"
       aria-labelledby="recipe-form-title"
       novalidate
       (submit)="save($event)"
     >
-      <h3 id="recipe-form-title" class="text-xl font-black">
-        {{ recipe() ? 'Edit recipe' : 'New recipe' }}
-      </h3>
+      <div>
+        <p
+          id="recipe-form-title"
+          class="mb-2 text-xs font-extrabold tracking-widest text-teal-700 uppercase"
+        >
+          {{ recipe() ? 'Edit recipe' : 'New recipe' }}
+        </p>
+        <h2 class="text-2xl font-black">{{ recipe()?.name ?? 'Create a recipe' }}</h2>
+      </div>
 
-      <label class="grid max-w-md gap-2 text-sm font-bold text-stone-600">
-        <span>Recipe name</span>
-        <input
-          #nameInput
-          class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-          type="text"
-          autocomplete="off"
-          required
-          [attr.aria-invalid]="errors().name ? true : null"
-          [attr.aria-describedby]="errors().name ? 'recipe-name-error' : null"
-          [value]="name()"
-          (input)="setName(nameInput.value)"
-        />
-      </label>
+      <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
+        <label class="grid gap-2 text-sm font-bold text-stone-600">
+          <span>Name</span>
+          <input
+            #nameInput
+            aria-label="Recipe name"
+            class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+            type="text"
+            autocomplete="off"
+            required
+            [attr.aria-invalid]="errors().name ? true : null"
+            [attr.aria-describedby]="errors().name ? 'recipe-name-error' : null"
+            [value]="name()"
+            (input)="setName(nameInput.value)"
+          />
+        </label>
+        <label class="grid gap-2 text-sm font-bold text-stone-600">
+          <span>Portions</span>
+          <input
+            #portionsInput
+            class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            required
+            [attr.aria-invalid]="errors().portions ? true : null"
+            [attr.aria-describedby]="errors().portions ? 'recipe-portions-error' : null"
+            [attr.value]="portions()"
+            (input)="setPortions(portionsInput.valueAsNumber)"
+          />
+        </label>
+      </div>
       @if (errors().name; as error) {
         <p id="recipe-name-error" class="font-bold text-red-700" role="alert">{{ error }}</p>
       }
 
+      @if (errors().portions; as error) {
+        <p id="recipe-portions-error" class="font-bold text-red-700" role="alert">{{ error }}</p>
+      }
+
       <section class="grid gap-3" aria-labelledby="recipe-ingredients-title">
-        <h4
+        <h3
           #ingredientsTitle
           id="recipe-ingredients-title"
           class="text-base font-black"
@@ -90,40 +122,50 @@ interface RecipeErrors {
           [attr.aria-describedby]="errors().ingredients ? 'recipe-ingredients-error' : null"
         >
           Ingredients
-        </h4>
-        @if (errors().ingredients; as error) {
-          <p id="recipe-ingredients-error" class="font-bold text-red-700" role="alert">
-            {{ error }}
-          </p>
-        }
+        </h3>
 
         <!-- Number fields bind the value attribute: the property would erase a half-typed number. -->
         <ul class="grid gap-2" aria-labelledby="recipe-ingredients-title">
           @for (ingredient of ingredients(); track ingredient.foodId) {
-            <li class="flex flex-wrap items-center gap-3">
-              <span class="min-w-40 font-bold">{{ ingredient.foodName }}</span>
-              <input
-                #gramsInput
-                class="min-h-11 w-28 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-                type="number"
-                min="1"
-                max="5000"
-                step="any"
-                required
-                [attr.aria-label]="ingredient.foodName + ' weight in grams'"
-                [attr.aria-invalid]="errors().weights?.includes(ingredient.foodId) ? true : null"
-                [attr.aria-describedby]="
-                  errors().weights?.includes(ingredient.foodId)
-                    ? 'recipe-weight-error-' + $index
-                    : null
-                "
-                [attr.value]="ingredient.grams"
-                (input)="setGrams($index, gramsInput.valueAsNumber)"
-              />
-              <span aria-hidden="true">g</span>
+            <li
+              class="flex flex-wrap items-center gap-3 rounded-lg border border-stone-900/10 bg-white p-3"
+            >
+              <div class="min-w-0 flex-1 basis-32">
+                <span class="block font-black">{{ ingredient.foodName }}</span>
+                @if (ingredient.food; as food) {
+                  <small class="block text-xs font-semibold text-stone-500">{{
+                    per100g(food)
+                  }}</small>
+                }
+              </div>
+              <div class="relative">
+                <input
+                  #gramsInput
+                  class="min-h-11 w-24 rounded-lg border border-stone-900/20 bg-white pr-8 pl-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+                  type="number"
+                  min="1"
+                  max="5000"
+                  step="any"
+                  required
+                  [attr.aria-label]="ingredient.foodName + ' weight in grams'"
+                  [attr.aria-invalid]="errors().weights?.includes(ingredient.foodId) ? true : null"
+                  [attr.aria-describedby]="
+                    errors().weights?.includes(ingredient.foodId)
+                      ? 'recipe-weight-error-' + $index
+                      : null
+                  "
+                  [attr.value]="ingredient.grams"
+                  (input)="setGrams($index, gramsInput.valueAsNumber)"
+                />
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-bold text-stone-500"
+                  >g</span
+                >
+              </div>
               <button
                 #removeButton
-                class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-3 font-bold text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
+                class="size-11 rounded-lg border border-stone-900/15 bg-white text-xl font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
                 type="button"
                 [attr.aria-label]="'Remove ' + ingredient.foodName"
                 [attr.aria-describedby]="
@@ -131,7 +173,7 @@ interface RecipeErrors {
                 "
                 (click)="removeIngredient($index)"
               >
-                Remove
+                <span aria-hidden="true">×</span>
               </button>
               @if (!ingredient.food) {
                 <p
@@ -156,8 +198,18 @@ interface RecipeErrors {
           }
         </ul>
 
+        @if (!ingredients().length && !awaitingIngredients()) {
+          <div class="rounded-lg border border-dashed border-stone-900/25 p-4 text-center">
+            <p class="font-black text-stone-700">No ingredient yet</p>
+            <p class="text-sm font-semibold text-stone-500">Search a food to add it in grams.</p>
+          </div>
+        }
+
         <!-- Enter in the search field must not submit the recipe. -->
-        <app-food-search (keydown.enter)="$event.preventDefault()" />
+        <app-food-search
+          placeholder="+ Add an ingredient…"
+          (keydown.enter)="$event.preventDefault()"
+        />
 
         <ul class="flex flex-wrap gap-2" aria-label="Foods to add">
           @for (food of foods(); track food.id) {
@@ -175,40 +227,42 @@ interface RecipeErrors {
         <p class="text-sm font-semibold text-stone-600" role="status" aria-label="Search results">
           {{ searchStatus() }}
         </p>
+        @if (errors().ingredients; as error) {
+          <p
+            id="recipe-ingredients-error"
+            class="rounded-lg border border-red-700/30 bg-red-50 px-3 py-2 text-sm font-bold text-red-800"
+            role="alert"
+          >
+            {{ error }}
+          </p>
+        }
       </section>
 
-      <label class="grid w-fit gap-2 text-sm font-bold text-stone-600">
-        <span>Portions</span>
-        <input
-          #portionsInput
-          class="min-h-11 w-28 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-          type="number"
-          min="1"
-          max="100"
-          step="1"
-          required
-          [attr.aria-invalid]="errors().portions ? true : null"
-          [attr.aria-describedby]="errors().portions ? 'recipe-portions-error' : null"
-          [attr.value]="portions()"
-          (input)="setPortions(portionsInput.valueAsNumber)"
-        />
-      </label>
-      @if (errors().portions; as error) {
-        <p id="recipe-portions-error" class="font-bold text-red-700" role="alert">{{ error }}</p>
-      }
-
       @if (summary(); as summary) {
-        <div class="grid gap-4 lg:grid-cols-2">
-          <section class="grid gap-2" aria-labelledby="recipe-per-100g-title">
-            <h4 id="recipe-per-100g-title" class="text-base font-black">Per 100 g</h4>
-            <app-nutrition-values [nutrition]="summary.nutritionPer100g" />
-          </section>
-          <section class="grid gap-2" aria-labelledby="recipe-per-portion-title">
-            <h4 id="recipe-per-portion-title" class="text-base font-black">Per portion</h4>
-            <app-nutrition-values [nutrition]="summary.nutritionPerPortion" />
-          </section>
-        </div>
-        <p class="text-sm font-semibold text-stone-600">{{ summary.servingSuggestion }}</p>
+        <section
+          class="grid gap-1 rounded-lg border border-teal-800/15 bg-teal-50 p-4"
+          aria-labelledby="recipe-per-portion-title"
+        >
+          <h3
+            id="recipe-per-portion-title"
+            class="text-xs font-extrabold tracking-widest text-teal-700"
+          >
+            <span class="uppercase">Per portion</span> · {{ summary.portionWeight }}
+          </h3>
+          <app-nutrition-values layout="headline" [nutrition]="summary.nutritionPerPortion" />
+        </section>
+        <section
+          class="grid gap-2 rounded-lg bg-stone-100 p-4"
+          aria-labelledby="recipe-per-100g-title"
+        >
+          <h3
+            id="recipe-per-100g-title"
+            class="text-xs font-extrabold tracking-widest text-stone-600"
+          >
+            <span class="uppercase">Per</span> 100 g
+          </h3>
+          <app-nutrition-values [nutrition]="summary.nutritionPer100g" />
+        </section>
       }
 
       <p class="sr-only" role="status" aria-label="Recipe nutrition">
@@ -223,14 +277,7 @@ interface RecipeErrors {
       </p>
 
       <!-- aria-disabled rather than disabled, which would drop the focus during a save. -->
-      <div class="flex flex-wrap gap-3">
-        <button
-          class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 aria-disabled:bg-stone-200 aria-disabled:text-stone-600"
-          type="submit"
-          [attr.aria-disabled]="saving() || awaitingIngredients()"
-        >
-          Save recipe
-        </button>
+      <div class="grid grid-cols-2 gap-3">
         <button
           class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50 aria-disabled:bg-stone-200 aria-disabled:text-stone-600"
           type="button"
@@ -238,6 +285,13 @@ interface RecipeErrors {
           (click)="cancel()"
         >
           Cancel
+        </button>
+        <button
+          class="min-h-11 rounded-lg bg-teal-700 px-4 font-black text-white hover:bg-teal-800 aria-disabled:bg-stone-200 aria-disabled:text-stone-600"
+          type="submit"
+          [attr.aria-disabled]="saving() || awaitingIngredients() || !!errors().ingredients"
+        >
+          Save recipe
         </button>
       </div>
     </form>
@@ -309,8 +363,7 @@ export class RecipeFormComponent {
     const summary = this.summary();
     if (!summary) return '';
     const { nutritionPer100g, nutritionPerPortion, servingSuggestion } = summary;
-    const kcal = ({ calories }: Nutrition) =>
-      `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(calories)} kcal`;
+    const kcal = ({ calories }: Nutrition) => `${formatWhole(calories)} kcal`;
     return `${kcal(nutritionPer100g)} per 100 g. ${servingSuggestion}, ${kcal(nutritionPerPortion)}.`;
   }, ANNOUNCEMENT_DELAY_MS);
   protected readonly errors = signal<RecipeErrors>({});
@@ -319,6 +372,11 @@ export class RecipeFormComponent {
 
   constructor() {
     afterNextRender(() => this.nameInput().nativeElement.focus());
+  }
+
+  protected per100g(food: Product): string {
+    const { calories, carbs } = this.state.nutritionPer100g(food);
+    return `${formatWhole(calories)} kcal · ${formatWhole(carbs)} g carbs per 100 g`;
   }
 
   protected setName(name: string): void {
@@ -371,7 +429,9 @@ export class RecipeFormComponent {
 
     const errors: RecipeErrors = {
       name: name ? undefined : 'Give the recipe a name.',
-      ingredients: ingredients.length ? undefined : 'Add at least one ingredient.',
+      ingredients: ingredients.length
+        ? undefined
+        : 'Add at least one ingredient to save this recipe.',
       weights: ingredients.filter(({ grams }) => !isValidWeight(grams)).map(({ foodId }) => foodId),
       portions: isValidPortions(portions)
         ? undefined

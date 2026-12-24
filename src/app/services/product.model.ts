@@ -111,6 +111,8 @@ export interface RecipeDraft {
 export interface RecipeSummary {
   readonly nutritionPer100g: Nutrition;
   readonly nutritionPerPortion: Nutrition;
+  /** The weight of one portion, with its unit. */
+  readonly portionWeight: string;
   /** The weight of one portion, in words. */
   readonly servingSuggestion: string;
 }

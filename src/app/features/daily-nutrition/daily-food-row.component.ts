@@ -51,6 +51,10 @@ const HOST_BINDINGS = { class: 'block min-w-0' };
           <strong class="block text-base font-black">{{ product().name | titlecase }}</strong>
           <span class="text-xs font-extrabold tracking-wide text-emerald-700 uppercase">
             {{ product().kind }}
+            @if (recipe(); as recipe) {
+              · {{ recipe.ingredients.length }}
+              {{ recipe.ingredients.length === 1 ? 'ingredient' : 'ingredients' }}
+            }
           </span>
           <small class="mt-1 block text-sm font-semibold text-stone-500">
             {{ product().servingSuggestion }}

@@ -60,12 +60,12 @@ test('the nutrition per 100 g and per portion follows the recipe being composed'
   await form.getByLabel('Portions').fill('2');
   await expect(per100g).toHaveText(['174 kcal', '25.4 g', '2.4 g', '3.7 g', '2.7 g', '12.6 g']);
   await expect(perPortion).toHaveText(['200 kcal', '29.2 g', '2.8 g', '4.2 g', '3.1 g', '14.5 g']);
-  await expect(form.getByText('One portion: 115 g', { exact: true })).toBeVisible();
+  await expect(form.getByRole('heading', { name: 'Per portion · 115 g' })).toBeVisible();
 
   await form.getByRole('button', { name: 'Remove Greek yogurt' }).click();
   await expect(per100g).toHaveText(['389 kcal', '66.3 g', '0.9 g', '10.6 g', '6.9 g', '16.9 g']);
   await expect(perPortion).toHaveText(['156 kcal', '26.5 g', '0.4 g', '4.2 g', '2.8 g', '6.8 g']);
-  await expect(form.getByText('One portion: 40 g', { exact: true })).toBeVisible();
+  await expect(form.getByRole('heading', { name: 'Per portion · 40 g' })).toBeVisible();
 });
 
 test('no nutrition is shown while a weight or the portions are invalid', async ({ page }) => {
@@ -85,7 +85,7 @@ test('no nutrition is shown while a weight or the portions are invalid', async (
   ] as const) {
     await field.fill(invalid);
     await expect(values).toHaveCount(0);
-    await expect(form.getByText(/^One portion/)).toHaveCount(0);
+    await expect(form.getByRole('heading', { name: /^Per portion/ })).toHaveCount(0);
     await field.fill(valid);
     await expect(values).toHaveCount(12);
   }

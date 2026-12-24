@@ -90,6 +90,8 @@ test('a rider composes a recipe with the keyboard only', async ({ page }) => {
   await page.keyboard.type('Porridge');
 
   await page.keyboard.press('Tab');
+  await expect(form.getByLabel('Portions')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(form.getByLabel('Search food')).toBeFocused();
   await page.keyboard.type('oats');
   await expect(form.getByRole('button', { name: 'Add Rolled oats' })).toBeVisible();

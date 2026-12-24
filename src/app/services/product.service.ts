@@ -324,14 +324,15 @@ export class ProductService {
         return this.calculateNutritionForGrams(food, grams);
       })
       .reduce(addNutrition, EMPTY_NUTRITION);
-    const portionGrams = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(
+    const portionWeight = `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(
       totalGrams / portions,
-    );
+    )} g`;
 
     return {
       nutritionPer100g: this.scaleNutrition(total, 100 / totalGrams),
       nutritionPerPortion: this.scaleNutrition(total, 1 / portions),
-      servingSuggestion: `One portion: ${portionGrams} g`,
+      portionWeight,
+      servingSuggestion: `One portion: ${portionWeight}`,
     };
   }
 

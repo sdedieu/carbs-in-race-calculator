@@ -36,6 +36,7 @@ export async function saveFood(food: SeedFood): Promise<void> {
   const { id, name, kind, type = 'daily', nutritionPer100g } = food;
   await send('PATCH', `/v1/${DOCUMENTS_PATH}/foods/${id}`, {
     fields: {
+      ...(kind === 'recipe' && { ingredients: { arrayValue: {} } }),
       name: { stringValue: name },
       kind: { stringValue: kind },
       type: { stringValue: type },

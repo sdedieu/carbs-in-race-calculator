@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { DailyNutritionState } from './+state/daily-nutrition-state';
 
 /** The one food search of the page: finds foods to log and ingredients of a recipe. */
@@ -6,12 +6,12 @@ import { DailyNutritionState } from './+state/daily-nutrition-state';
   selector: 'app-food-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="relative w-fit">
+    <div class="relative">
       <input
-        class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+        class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
         type="search"
         aria-label="Search food"
-        placeholder="Search food..."
+        [placeholder]="placeholder()"
         (input)="setSearch($event)"
         [value]="searchSignal()"
       />
@@ -43,6 +43,8 @@ import { DailyNutritionState } from './+state/daily-nutrition-state';
 })
 export class FoodSearchComponent {
   private readonly state = inject(DailyNutritionState);
+
+  readonly placeholder = input('Search food...');
 
   protected readonly searchSignal = this.state.searchSignal;
   protected readonly isLoading = this.state.isLoading;

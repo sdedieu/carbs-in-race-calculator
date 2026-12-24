@@ -34,12 +34,16 @@ test('a recipe with no ingredient is refused', async ({ page }) => {
   await form.getByLabel('Recipe name').fill('Porridge');
   await save(form);
 
-  const error = alert(form, 'Add at least one ingredient.');
+  const error = alert(form, 'Add at least one ingredient to save this recipe.');
   await expect(error).toBeVisible();
+  await expect(form.getByText('No ingredient yet')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Save recipe' })).toBeDisabled();
   await expect(form.getByRole('heading', { name: 'Ingredients' })).toBeFocused();
 
   await addOats(form);
   await expect(error).toBeHidden();
+  await expect(form.getByText('No ingredient yet')).toBeHidden();
+  await expect(form.getByText('389 kcal · 0 g carbs per 100 g')).toBeVisible();
   await save(form);
   await expect(form).toBeHidden();
   await expect(page.getByLabel('Porridge amount in grams')).toBeVisible();
@@ -166,7 +170,7 @@ test.describe('editing a recipe', () => {
     await form.getByLabel('Recipe name').fill('Porridge');
     await form.getByRole('button', { name: 'Remove Rolled oats' }).click();
     await save(form);
-    await expect(alert(form, 'Add at least one ingredient.')).toBeVisible();
+    await expect(alert(form, 'Add at least one ingredient to save this recipe.')).toBeVisible();
 
     await form.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByLabel('Porridge amount in grams')).toBeVisible();

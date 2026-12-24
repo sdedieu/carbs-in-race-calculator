@@ -169,34 +169,34 @@ const HOST_BINDINGS = { class: 'block' };
 
       <section
         class="min-w-0 rounded-lg border border-stone-900/10 bg-white/90 p-4 shadow-xl shadow-stone-900/5 lg:p-5"
-        aria-labelledby="daily-food-plan-title"
+        [attr.aria-labelledby]="recipeForm() ? null : 'daily-food-plan-title'"
         data-test="daily-food-plan"
       >
-        <div class="mb-4 flex items-center justify-between gap-4">
-          <div>
-            <p class="mb-2 text-xs font-extrabold tracking-widest text-teal-700 uppercase">
-              Quantities in grams
-            </p>
-            <h2 id="daily-food-plan-title" class="text-2xl font-black">Build your day</h2>
-          </div>
-          <button
-            class="min-h-10 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
-            data-test="reset-daily-plan"
-            type="button"
-            (click)="resetPlan()"
-          >
-            Reset
-          </button>
-        </div>
-
         @if (recipeForm(); as form) {
           <app-recipe-form [recipe]="form.recipe" (closed)="closeRecipeForm()" />
         } @else {
-          <div class="mb-3 flex flex-wrap items-center gap-3">
+          <div class="mb-4 flex items-center justify-between gap-4">
+            <div>
+              <p class="mb-2 text-xs font-extrabold tracking-widest text-teal-700 uppercase">
+                Quantities in grams
+              </p>
+              <h2 id="daily-food-plan-title" class="text-2xl font-black">Build your day</h2>
+            </div>
+            <button
+              class="min-h-10 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
+              data-test="reset-daily-plan"
+              type="button"
+              (click)="resetPlan()"
+            >
+              Reset
+            </button>
+          </div>
+
+          <div class="mb-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
             <app-food-search />
             <button
               #newRecipeButton
-              class="min-h-11 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
+              class="min-h-11 rounded-lg bg-teal-700 px-6 font-black text-white hover:bg-teal-800"
               type="button"
               (click)="openRecipeForm()"
             >

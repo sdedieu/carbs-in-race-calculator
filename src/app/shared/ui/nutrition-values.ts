@@ -1,6 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Nutrition } from '../../services/product.model';
 
+const LAYOUTS = {
+  grid: {
+    list: 'grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 text-sm sm:grid-cols-6',
+    item: '',
+    label: 'font-bold text-stone-500',
+    amount: 'font-black',
+  },
+  headline: {
+    list: 'flex flex-wrap gap-x-1 text-sm font-semibold text-teal-900',
+    // The row is reversed to read "53 g carbs": `after` draws the dot that comes before it.
+    item: "group flex flex-row-reverse justify-end gap-1 first:w-full nth-[n+3]:after:content-['·']",
+    label: 'lowercase group-first:sr-only',
+    amount: 'group-first:text-2xl group-first:font-black',
+  },
+} as const;
+
 @Component({
   selector: 'app-nutrition-values',
   host: {
@@ -8,31 +24,13 @@ import { Nutrition } from '../../services/product.model';
     '[attr.data-test]': '"per-100g-values"',
   },
   template: `
-    <dl class="grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 text-sm sm:grid-cols-6">
-      <div>
-        <dt class="font-bold text-stone-500">Energy</dt>
-        <dd class="font-black">{{ labels().calories }}</dd>
-      </div>
-      <div>
-        <dt class="font-bold text-stone-500">Carbs</dt>
-        <dd class="font-black">{{ labels().carbs }}</dd>
-      </div>
-      <div>
-        <dt class="font-bold text-stone-500">Sugar</dt>
-        <dd class="font-black">{{ labels().sugar }}</dd>
-      </div>
-      <div>
-        <dt class="font-bold text-stone-500">Fiber</dt>
-        <dd class="font-black">{{ labels().fiber }}</dd>
-      </div>
-      <div>
-        <dt class="font-bold text-stone-500">Fat</dt>
-        <dd class="font-black">{{ labels().fat }}</dd>
-      </div>
-      <div>
-        <dt class="font-bold text-stone-500">Protein</dt>
-        <dd class="font-black">{{ labels().protein }}</dd>
-      </div>
+    <dl [class]="classes().list">
+      @for (value of values(); track value.label) {
+        <div [class]="classes().item">
+          <dt [class]="classes().label">{{ value.label }}</dt>
+          <dd [class]="classes().amount">{{ value.amount }}</dd>
+        </div>
+      }
     </dl>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,17 +38,21 @@ import { Nutrition } from '../../services/product.model';
 export class NutritionValuesComponent {
   readonly nutrition = input.required<Nutrition>();
 
-  protected readonly labels = computed(() => {
+  /** `headline` puts the energy forward and the rest on one line. */
+  readonly layout = input<keyof typeof LAYOUTS>('grid');
+
+  protected readonly classes = computed(() => LAYOUTS[this.layout()]);
+  protected readonly values = computed(() => {
     const nutrition = this.nutrition();
 
-    return {
-      calories: this.format(nutrition.calories, 'kcal', 0),
-      carbs: this.format(nutrition.carbs, 'g', 1),
-      sugar: this.format(nutrition.sugar, 'g', 1),
-      fiber: this.format(nutrition.fiber, 'g', 1),
-      fat: this.format(nutrition.fat, 'g', 1),
-      protein: this.format(nutrition.protein, 'g', 1),
-    };
+    return [
+      { label: 'Energy', amount: this.format(nutrition.calories, 'kcal', 0) },
+      { label: 'Carbs', amount: this.format(nutrition.carbs, 'g', 1) },
+      { label: 'Sugar', amount: this.format(nutrition.sugar, 'g', 1) },
+      { label: 'Fiber', amount: this.format(nutrition.fiber, 'g', 1) },
+      { label: 'Fat', amount: this.format(nutrition.fat, 'g', 1) },
+      { label: 'Protein', amount: this.format(nutrition.protein, 'g', 1) },
+    ];
   });
 
   private format(value: number, unit: string, maximumFractionDigits: number): string {
