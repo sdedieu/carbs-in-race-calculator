@@ -28,6 +28,20 @@ export const EMPTY_NUTRITION: Nutrition = Object.freeze({
   calcium: 0,
 });
 
+export function addNutrition(left: Nutrition, right: Nutrition): Nutrition {
+  return mapNutrition((nutrient) => left[nutrient] + right[nutrient]);
+}
+
+/** Food data may lack a nutrient: it counts as 0. */
+export function scaleNutrition(nutrition: Nutrition, factor: number): Nutrition {
+  return mapNutrition((nutrient) => (nutrition[nutrient] || 0) * factor);
+}
+
+function mapNutrition(value: (nutrient: keyof Nutrition) => number): Nutrition {
+  const nutrients = Object.keys(EMPTY_NUTRITION) as (keyof Nutrition)[];
+  return Object.fromEntries(nutrients.map((key) => [key, value(key)])) as unknown as Nutrition;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ProductService {
   private firestore: Firestore = inject(Firestore); // inject Cloud Firestore
@@ -121,6 +135,15 @@ export class ProductService {
     this.allProducts().filter((product) => product.type === 'daily' || product.type === 'both'),
   );
 
+  /** Every everyday food, whatever the food search shows. */
+  everydayFoods(): Observable<Product[]> {
+    const foods = query(
+      collection(this.firestore, 'foods'),
+      where('type', 'in', ['daily', 'both']),
+    );
+    return collectionData(foods, { idField: 'id' }) as Observable<Product[]>;
+  }
+
   async setProducts(products: ReadonlyArray<Product>) {
     console.log('setProducts', products);
     await Promise.all(
@@ -140,14 +163,11 @@ export class ProductService {
     }
 
     if (product.nutritionPer100g) {
-      return this.scaleNutrition(product.nutritionPer100g, normalizedGrams / 100);
+      return scaleNutrition(product.nutritionPer100g, normalizedGrams / 100);
     }
 
     if (product.nutritionPerServing && product.servingGrams) {
-      return this.scaleNutrition(
-        product.nutritionPerServing,
-        normalizedGrams / product.servingGrams,
-      );
+      return scaleNutrition(product.nutritionPerServing, normalizedGrams / product.servingGrams);
     }
 
     throw new Error(`${product.name} does not define gram-based nutrition`);
@@ -161,11 +181,11 @@ export class ProductService {
     }
 
     if (product.nutritionPerServing) {
-      return this.scaleNutrition(product.nutritionPerServing, normalizedServings);
+      return scaleNutrition(product.nutritionPerServing, normalizedServings);
     }
 
     if (product.nutritionPer100g && product.servingGrams) {
-      return this.scaleNutrition(
+      return scaleNutrition(
         product.nutritionPer100g,
         (product.servingGrams * normalizedServings) / 100,
       );
@@ -189,22 +209,5 @@ export class ProductService {
 
   private normalizeAmount(amount: number): number {
     return Number.isFinite(amount) ? Math.max(0, amount) : 0;
-  }
-
-  private scaleNutrition(nutrition: Nutrition, factor: number): Nutrition {
-    return {
-      calories: nutrition.calories * factor,
-      carbs: nutrition.carbs * factor,
-      sugar: nutrition.sugar * factor,
-      fiber: nutrition.fiber * factor,
-      fat: nutrition.fat * factor,
-      protein: nutrition.protein * factor,
-      sodium: nutrition.sodium * factor,
-      caffeine: nutrition.caffeine * factor,
-      salt: nutrition.salt * factor,
-      potassium: nutrition.potassium * factor,
-      magnesium: nutrition.magnesium * factor,
-      calcium: nutrition.calcium * factor,
-    };
   }
 }

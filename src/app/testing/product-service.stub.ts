@@ -3,6 +3,8 @@ import { Nutrition, Product, ProductQuantities } from '../services/product.model
 import { EMPTY_NUTRITION, ProductService } from '../services/product.service';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
+import { Recipe } from '../features/daily-nutrition/recipes/recipe';
+import { RecipeService } from '../features/daily-nutrition/recipes/recipe.service';
 
 export const TEST_PRODUCTS: ReadonlyArray<Product> = [
   {
@@ -124,6 +126,10 @@ export class ProductServiceStub {
     this.allProducts().filter((product) => product.type === 'race' || product.type === 'both'),
   );
 
+  everydayFoods() {
+    return of(this.dailyProducts());
+  }
+
   calculateNutritionForGrams(product: Product, grams: number): Nutrition {
     const normalizedGrams = this.normalizeAmount(grams);
 
@@ -206,6 +212,25 @@ export class ProductServiceStub {
   }
 }
 
+/** Keeps recipes in memory. */
+export class RecipeServiceStub implements Pick<RecipeService, keyof RecipeService> {
+  readonly recipes = signal<ReadonlyArray<Recipe>>([]);
+  readonly isLoading = signal(false);
+  readonly hasFailed = signal(false);
+
+  async save(recipe: Recipe): Promise<void> {
+    this.recipes.update((recipes) => [...recipes.filter(({ id }) => id !== recipe.id), recipe]);
+  }
+
+  async delete(recipeId: string): Promise<void> {
+    this.recipes.update((recipes) => recipes.filter(({ id }) => id !== recipeId));
+  }
+}
+
+/** Everything the calculators read from Firestore: products and recipes. */
 export function provideProductServiceStub(): Provider {
-  return { provide: ProductService, useFactory: () => new ProductServiceStub() };
+  return [
+    { provide: ProductService, useFactory: () => new ProductServiceStub() },
+    { provide: RecipeService, useFactory: () => new RecipeServiceStub() },
+  ];
 }
