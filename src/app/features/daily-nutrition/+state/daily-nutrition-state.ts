@@ -9,6 +9,7 @@ import {
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
 import { Recipe, RecipeDraft, RecipeIngredient, recipeNutrition } from './recipe.model';
 import { RecipeService } from './recipe.service';
+import { searchByName } from './search-by-name';
 
 export interface DailyNutritionGoals {
   readonly calorieMinimum: number;
@@ -49,11 +50,7 @@ export class DailyNutritionState {
   );
 
   readonly products = computed(() => this.productService.dailyProducts());
-  readonly filteredProducts = computed(() =>
-    this.products().filter((product) =>
-      product.name.toLocaleLowerCase().includes(this.searchLowerCase()),
-    ),
-  );
+  readonly filteredProducts = computed(() => searchByName(this.products(), this.searchLowerCase()));
   // Reading the value of a resource in error throws, which would freeze the whole page.
   readonly recipes = computed<ReadonlyArray<Recipe>>(() =>
     this.recipeService.recipesResource.hasValue()
@@ -61,11 +58,7 @@ export class DailyNutritionState {
       : [],
   );
   readonly recipesFailedToLoad = computed(() => !!this.recipeService.recipesResource.error());
-  readonly filteredRecipes = computed(() =>
-    this.recipes().filter((recipe) =>
-      recipe.name.toLocaleLowerCase().includes(this.searchLowerCase()),
-    ),
-  );
+  readonly filteredRecipes = computed(() => searchByName(this.recipes(), this.searchLowerCase()));
   readonly calorieTarget = computed(() => this.calorieTargetSignal());
   readonly bodyMassKg = computed(() => this.bodyMassKgSignal());
 
