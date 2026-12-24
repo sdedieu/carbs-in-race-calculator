@@ -6,7 +6,9 @@ import {
   ProductId,
   ProductQuantities,
 } from '../../../services/product.model';
-import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { addNutrition, EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { isRecipe, portionsNutrition } from '../recipes/recipe';
+import { RecipeService } from '../recipes/recipe.service';
 import { searchByName } from './search-by-name';
 
 export interface DailyNutritionGoals {
@@ -31,12 +33,14 @@ export interface DailyNutritionStatus {
 @Service()
 export class DailyNutritionState {
   private readonly productService = inject(ProductService);
+  private readonly recipeService = inject(RecipeService);
 
   private readonly calorieTargetSignal = signal(2_100);
   private readonly bodyMassKgSignal = signal(76);
   private readonly quantitiesSignal = signal<ProductQuantities>(
     this.productService.createEmptyQuantities(this.productService.dailyProducts()),
   );
+  private readonly portionsSignal = signal<ReadonlyMap<string, number>>(new Map());
   readonly searchSignal = this.productService.search;
   readonly searchLowerCase = this.productService.searchLowerCase;
   readonly isLoading = computed(
@@ -47,6 +51,14 @@ export class DailyNutritionState {
 
   readonly products = computed(() => this.productService.dailyProducts());
   readonly filteredProducts = computed(() => searchByName(this.products(), this.searchLowerCase()));
+  readonly recipes = computed(() =>
+    this.recipeService
+      .recipes()
+      .filter(isRecipe)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  readonly recipeSearch = signal('');
+  readonly filteredRecipes = computed(() => searchByName(this.recipes(), this.recipeSearch()));
   readonly calorieTarget = computed(() => this.calorieTargetSignal());
   readonly bodyMassKg = computed(() => this.bodyMassKgSignal());
 
@@ -74,10 +86,10 @@ export class DailyNutritionState {
   });
 
   readonly totals = computed<Nutrition>(() => {
-    return this.products().reduce(
-      (total, product) => this.addNutrition(total, this.selectedNutrition(product)),
-      { ...EMPTY_NUTRITION },
-    );
+    return [
+      ...this.products().map((product) => this.selectedNutrition(product)),
+      ...this.recipes().map((recipe) => portionsNutrition(recipe, this.portions(recipe.id))),
+    ].reduce(addNutrition, EMPTY_NUTRITION);
   });
 
   readonly calorieStatus = computed<DailyNutritionStatus>(() => {
@@ -122,6 +134,10 @@ export class DailyNutritionState {
     return this.productService.calculateNutritionForGrams(product, this.quantity(product.id));
   }
 
+  portions(recipeId: string): number {
+    return this.portionsSignal().get(recipeId) ?? 0;
+  }
+
   setCalorieTarget(value: string | number): void {
     this.calorieTargetSignal.set(this.clampNumber(value, 0, 10000));
   }
@@ -139,12 +155,19 @@ export class DailyNutritionState {
     }));
   }
 
+  setPortions(recipeId: string, value: string): void {
+    const portions = this.clampNumber(value, 0, 100);
+
+    this.portionsSignal.update((logged) => new Map(logged).set(recipeId, portions));
+  }
+
   setSearchTerm(searchTerm: string): void {
     this.productService.search.set(searchTerm);
   }
 
   resetPlan(): void {
     this.quantitiesSignal.set(this.productService.createEmptyQuantities(this.products()));
+    this.portionsSignal.set(new Map());
   }
 
   async favoriteClicked(productId: string): Promise<void> {
@@ -153,23 +176,6 @@ export class DailyNutritionState {
     await (product.isFavorite
       ? this.productService.removeAsFavorite(product)
       : this.productService.addAsFavorite(product));
-  }
-
-  private addNutrition(left: Nutrition, right: Nutrition): Nutrition {
-    return {
-      calories: left.calories + right.calories,
-      carbs: left.carbs + right.carbs,
-      sugar: left.sugar + right.sugar,
-      fiber: left.fiber + right.fiber,
-      fat: left.fat + right.fat,
-      protein: left.protein + right.protein,
-      sodium: left.sodium + right.sodium,
-      caffeine: left.caffeine + right.caffeine,
-      salt: left.salt + right.salt,
-      potassium: left.potassium + right.potassium,
-      magnesium: left.magnesium + right.magnesium,
-      calcium: left.calcium + right.calcium,
-    };
   }
 
   private clampNumber(value: string | number, minimum: number, maximum: number): number {

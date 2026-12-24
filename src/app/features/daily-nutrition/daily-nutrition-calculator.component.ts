@@ -1,8 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { Nutrition, Product, ProductId } from '../../services/product.model';
 import { TargetStatusCardComponent } from '../../shared/ui/target-status-card.component';
 import { DailyNutritionState, DailyNutritionStatus } from './+state/daily-nutrition-state';
 import { DailyFoodRowComponent } from './daily-food-row.component';
+import { Recipe } from './recipes/recipe';
+import { RecipeFormComponent } from './recipes/recipe-form.component';
+import { RecipeListComponent } from './recipes/recipe-list.component';
 
 interface GoalStatusCard {
   key: 'calories' | 'protein' | 'fat' | 'carbs' | 'sugar';
@@ -34,7 +47,12 @@ const HOST_BINDINGS = { class: 'block' };
 
 @Component({
   selector: 'app-daily-nutrition-calculator',
-  imports: [DailyFoodRowComponent, TargetStatusCardComponent],
+  imports: [
+    DailyFoodRowComponent,
+    RecipeFormComponent,
+    RecipeListComponent,
+    TargetStatusCardComponent,
+  ],
   host: HOST_BINDINGS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -149,7 +167,19 @@ const HOST_BINDINGS = { class: 'block' };
         carbohydrates fill the calories remaining in the 90–100% target range.
       </p>
 
+      @if (openedForm(); as form) {
+        @defer (on immediate) {
+          <app-recipe-form [recipe]="form.recipe" (closed)="closeForm()" />
+        } @error {
+          <p class="font-bold text-red-800" role="alert">
+            The recipe form could not be loaded.
+            <button class="min-h-10 underline" type="button" (click)="closeForm()">Close</button>
+          </p>
+        }
+      }
+
       <section
+        [hidden]="openedForm()"
         class="min-w-0 rounded-lg border border-stone-900/10 bg-white/90 p-4 shadow-xl shadow-stone-900/5 lg:p-5"
         aria-labelledby="daily-food-plan-title"
         data-test="daily-food-plan"
@@ -171,55 +201,77 @@ const HOST_BINDINGS = { class: 'block' };
           </button>
         </div>
 
-        <div class="mb-3 relative w-fit">
-          <input
-            class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-            type="search"
-            placeholder="Search food..."
-            (input)="setSearch($event)"
-            [value]="searchSignal()"
-          />
-          @if (isLoading()) {
-            <svg
-              class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
+        <div
+          class="mb-3 grid grid-cols-2 rounded-lg bg-stone-100 p-1"
+          role="group"
+          aria-label="Foods or recipes"
+        >
+          @for (tab of tabs; track tab) {
+            <button
+              #tabButton
+              type="button"
+              class="min-h-10 rounded-md border border-transparent px-3 text-sm font-black text-stone-600 aria-pressed:border-stone-900/10 aria-pressed:bg-white aria-pressed:text-teal-700"
+              [attr.aria-pressed]="activeTab() === tab"
+              (click)="activeTab.set(tab)"
             >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
+              {{ tab === 'foods' ? 'Foods' : 'Recipes (' + recipes().length + ')' }}
+            </button>
           }
         </div>
 
-        <p class="mb-3 text-sm font-semibold text-stone-500">
-          Nutrition reference values shown for every food are per 100 g.
-        </p>
-
-        <div class="grid gap-3" role="list" aria-label="Everyday food library">
-          @for (row of productRows(); track row.product.id) {
-            <app-daily-food-row
-              role="listitem"
-              [product]="row.product"
-              [nutrition]="row.nutrition"
-              [quantity]="row.quantity"
-              [total]="row.total"
-              (quantityChange)="setQuantity(row.product.id, $event)"
-              (favoriteClicked)="favoriteClicked(row.product.id)"
+        @if (activeTab() === 'recipes') {
+          <app-recipe-list (edit)="openForm($event)" />
+        } @else {
+          <div class="mb-3 relative w-fit">
+            <input
+              class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+              type="search"
+              placeholder="Search food..."
+              (input)="setSearch($event)"
+              [value]="searchSignal()"
             />
-          }
-        </div>
+            @if (isLoading()) {
+              <svg
+                class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle>
+                <path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                ></path>
+              </svg>
+            }
+          </div>
+
+          <p class="mb-3 text-sm font-semibold text-stone-500">
+            Nutrition reference values shown for every food are per 100 g.
+          </p>
+
+          <div class="grid gap-3" role="list" aria-label="Everyday food library">
+            @for (row of productRows(); track row.product.id) {
+              <app-daily-food-row
+                role="listitem"
+                [product]="row.product"
+                [nutrition]="row.nutrition"
+                [quantity]="row.quantity"
+                [total]="row.total"
+                (quantityChange)="setQuantity(row.product.id, $event)"
+                (favoriteClicked)="favoriteClicked(row.product.id)"
+              />
+            }
+          </div>
+        }
       </section>
     </section>
   `,
@@ -234,6 +286,16 @@ export class DailyNutritionCalculatorComponent {
   protected readonly totals = this.state.totals;
   protected readonly searchSignal = this.state.searchSignal;
   protected readonly isLoading = this.state.isLoading;
+
+  protected readonly recipes = this.state.recipes;
+
+  protected readonly tabs = ['foods', 'recipes'] as const;
+  protected readonly activeTab = signal<(typeof this.tabs)[number]>('foods');
+  /** Set while the recipe form is open; without a recipe, it creates one. */
+  protected readonly openedForm = signal<{ readonly recipe?: Recipe } | undefined>(undefined);
+  private readonly injector = inject(Injector);
+  private readonly tabButtons = viewChildren<ElementRef<HTMLElement>>('tabButton');
+  private formOpener: Element | null = null;
 
   protected readonly favoriteClicked = this.state.favoriteClicked.bind(this.state);
 
@@ -345,6 +407,25 @@ export class DailyNutritionCalculatorComponent {
 
   protected resetPlan(): void {
     this.state.resetPlan();
+  }
+
+  protected openForm(recipe: Recipe | undefined): void {
+    this.formOpener = document.activeElement;
+    this.openedForm.set({ recipe });
+  }
+
+  protected closeForm(): void {
+    this.openedForm.set(undefined);
+    afterNextRender(
+      () => {
+        // A renamed recipe may have left the search results, with the button that opened it.
+        const opener = this.formOpener?.isConnected
+          ? (this.formOpener as HTMLElement)
+          : this.tabButtons().at(-1)?.nativeElement;
+        opener?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private goalCardClasses(toneClass: string): string {

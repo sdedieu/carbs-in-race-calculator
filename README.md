@@ -6,6 +6,7 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 
 - **Race fuel calculator** — set race duration and carbohydrates per hour, then combine the built-in endurance products into a fuel plan.
 - **Everyday nutrition calculator** — set a daily calorie target and body mass, then enter everyday food quantities in grams to track calories, carbohydrates, protein, fat, sugar, and fiber.
+- **Recipes** — in Everyday nutrition, save foods as a recipe and log it by portions. Recipes are stored in Firestore (`users/me/recipes`) with their computed nutrition ([ADR 0001](docs/adr/0001-recipes-store-computed-nutrition.md)); without sign-in, every visitor shares them.
 
 The everyday calculator uses a calorie goal range from 90% to 100% of the entered target. Protein is calculated at 2 g/kg of body mass, fat at 1 g/kg, and the remaining calories determine the carbohydrate range using 4 kcal/g for protein and carbohydrates and 9 kcal/g for fat. Food values are reference values per 100 g and can vary by product and preparation method.
 
@@ -15,7 +16,8 @@ The everyday calculator uses a calorie goal range from 90% to 100% of the entere
 src/app/
 ├── features/
 │   ├── daily-nutrition/
-│   │   └── +state/daily-nutrition-state.ts
+│   │   ├── +state/daily-nutrition-state.ts
+│   │   └── recipes/
 │   └── race-fuel/
 │       └── +state/race-fuel-state.ts
 ├── services/
