@@ -128,8 +128,8 @@ test('only everyday foods that are not recipes are offered as ingredients', asyn
   await form.getByLabel('Search food').fill('oat');
 
   await expect(form.getByRole('list', { name: 'Foods to add' }).getByRole('listitem')).toHaveText([
-    'Add Oat bar',
     'Add Rolled oats',
+    'Add Oat bar',
   ]);
 });
 
