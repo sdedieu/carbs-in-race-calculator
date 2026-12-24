@@ -27,7 +27,7 @@ test.describe('Recipes', () => {
     await page.getByRole('button', { name: 'Recipes (0)', exact: true }).click();
   });
 
-  test.skip('a rider creates a recipe and finds it again after a reload', async ({ page }) => {
+  test('a rider creates a recipe and finds it again after a reload', async ({ page }) => {
     // The hidden status line says it too: check the message on screen.
     await expect(
       page.getByText('No recipe yet.', { exact: true }).and(page.locator(':not([role="status"])')),
