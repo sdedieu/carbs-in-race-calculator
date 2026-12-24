@@ -20,6 +20,9 @@ import { Nutrition } from '../../services/product.model';
 export class NutritionTotalAmountsCardComponent {
   readonly total = input.required<Nutrition>();
 
+  /** @deprecated 🚧 work in progress */
+  readonly label = input('Amount total');
+
   readonly nutritionToDisplay = input.required<(keyof Nutrition)[]>();
 
   readonly caloriesLabel = computed(() => this.format(this.total().calories, 'kcal', 0));

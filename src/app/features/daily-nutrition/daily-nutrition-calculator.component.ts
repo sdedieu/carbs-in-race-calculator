@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Nutrition, Product, ProductId } from '../../services/product.model';
 import { TargetStatusCardComponent } from '../../shared/ui/target-status-card.component';
 import { DailyNutritionState, DailyNutritionStatus } from './+state/daily-nutrition-state';
 import { DailyFoodRowComponent } from './daily-food-row.component';
+import { Recipe } from './recipe.model';
 
 interface GoalStatusCard {
   key: 'calories' | 'protein' | 'fat' | 'carbs' | 'sugar';
@@ -22,6 +23,13 @@ interface DailyFoodRowViewModel {
   readonly nutrition: Nutrition;
   readonly quantity: number;
   readonly total: Nutrition;
+}
+
+/** @deprecated 🚧 work in progress */
+interface RecipeRowViewModel {
+  readonly recipe: Recipe;
+  readonly portions: number;
+  readonly nutrition: Nutrition;
 }
 
 interface NutritionStatus {
@@ -326,6 +334,17 @@ export class DailyNutritionCalculatorComponent {
       total: this.state.selectedNutrition(product),
     })),
   );
+
+  /** @deprecated 🚧 work in progress */
+  protected readonly view = signal<'foods' | 'recipes'>('foods');
+
+  /** @deprecated 🚧 work in progress */
+  protected readonly editor = signal<{ readonly recipe?: Recipe } | undefined>(undefined);
+
+  /** @deprecated 🚧 work in progress */
+  protected readonly recipeRows = computed<ReadonlyArray<RecipeRowViewModel>>(() => {
+    throw new Error('🚧 work in progress');
+  });
 
   protected setCalorieTarget(event: Event): void {
     this.state.setCalorieTarget(this.inputValue(event));
