@@ -11,6 +11,7 @@ import {
   RecipeSummary,
 } from '../../../services/product.model';
 import { addNutrition, EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { searchByName } from './search-by-name';
 
 export interface DailyNutritionGoals {
   readonly calorieMinimum: number;
@@ -49,11 +50,7 @@ export class DailyNutritionState {
   );
 
   readonly products = computed(() => this.productService.dailyProducts());
-  readonly filteredProducts = computed(() =>
-    this.products().filter((product) =>
-      product.name.toLocaleLowerCase().includes(this.searchLowerCase()),
-    ),
-  );
+  readonly filteredProducts = computed(() => searchByName(this.products(), this.searchLowerCase()));
   readonly calorieTarget = computed(() => this.calorieTargetSignal());
   readonly bodyMassKg = computed(() => this.bodyMassKgSignal());
 
