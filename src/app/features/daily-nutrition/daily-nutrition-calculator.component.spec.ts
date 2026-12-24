@@ -19,6 +19,16 @@ describe('Daily nutrition calculator', () => {
     }).compileComponents();
   });
 
+  function openRecipes() {
+    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+
+    getButtonByName(page, 'Recipes (1)').click();
+    fixture.detectChanges();
+    return { fixture, page };
+  }
+
   it('turns calorie and body-mass preferences into daily macro goals', () => {
     const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
     fixture.detectChanges();
@@ -106,12 +116,7 @@ describe('Daily nutrition calculator', () => {
   });
 
   it('shows the nutrition of a recipe, then of its logged portions', () => {
-    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-
-    getButtonByName(page, 'Recipes (1)').click();
-    fixture.detectChanges();
+    const { fixture, page } = openRecipes();
 
     const row = page.querySelector('[data-test="recipe-row"]')!;
     expect(normalizedText(row)).toContain('2 portions · 1 portion = 90 g');
@@ -127,12 +132,7 @@ describe('Daily nutrition calculator', () => {
   });
 
   it('refuses to save a recipe without ingredient', () => {
-    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-
-    getButtonByName(page, 'Recipes (1)').click();
-    fixture.detectChanges();
+    const { fixture, page } = openRecipes();
     getButtonByName(page, '+ New recipe').click();
     fixture.detectChanges();
     setInputValue(getInputByLabel(page, 'Name'), 'Energy balls');
@@ -149,12 +149,7 @@ describe('Daily nutrition calculator', () => {
 
   it('keeps a recipe whose deletion is not confirmed', () => {
     vi.stubGlobal('confirm', () => false);
-    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-
-    getButtonByName(page, 'Recipes (1)').click();
-    fixture.detectChanges();
+    const { fixture, page } = openRecipes();
     getButtonByName(page, 'Delete Banana oats').click();
     fixture.detectChanges();
 
@@ -178,12 +173,7 @@ describe('Daily nutrition calculator', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const recipes = TestBed.inject(RecipeService) as unknown as RecipeServiceStub;
     vi.spyOn(recipes, 'delete').mockRejectedValue(new Error('denied'));
-    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-
-    getButtonByName(page, 'Recipes (1)').click();
-    fixture.detectChanges();
+    const { fixture, page } = openRecipes();
     getButtonByName(page, 'Delete Banana oats').click();
     await fixture.whenStable();
 
@@ -194,12 +184,7 @@ describe('Daily nutrition calculator', () => {
   });
 
   it('searches recipes without reading the food catalog', () => {
-    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-
-    getButtonByName(page, 'Recipes (1)').click();
-    fixture.detectChanges();
+    const { fixture, page } = openRecipes();
     setInputValue(getInputByLabel(page, 'Search recipes'), 'bolognese');
     fixture.detectChanges();
 

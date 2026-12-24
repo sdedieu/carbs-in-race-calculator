@@ -26,6 +26,9 @@ import { RecipeService } from './recipe.service';
 
 const [oats] = TEST_RECIPE.ingredients;
 const withIngredient = (ingredient: unknown) => ({ ...TEST_RECIPE, ingredients: [ingredient] });
+const nutrition = oats.product.nutritionPer100g;
+const withFood = (changes: object) =>
+  withIngredient({ ...oats, product: { ...oats.product, ...changes } });
 
 async function serviceWith(...documents: unknown[]): Promise<RecipeService> {
   firestoreMock.collectionData.mockReturnValue(of(documents));
@@ -53,40 +56,18 @@ describe('RecipeService', () => {
     ['an empty ingredient', withIngredient(null)],
     ['an ingredient without food', withIngredient({ grams: 10 })],
     ['a negative amount', withIngredient({ ...oats, grams: -1 })],
-    [
-      'a food without nutrition',
-      withIngredient({ ...oats, product: { ...oats.product, nutritionPer100g: undefined } }),
-    ],
-    [
-      'an unreadable nutrient',
-      withIngredient({
-        ...oats,
-        product: { ...oats.product, nutritionPer100g: { calories: '9' } },
-      }),
-    ],
+    ['a food without nutrition', withFood({ nutritionPer100g: undefined })],
+    ['an unreadable nutrient', withFood({ nutritionPer100g: { calories: '9' } })],
     [
       'a nutrient that breaks calculations',
-      withIngredient({
-        ...oats,
-        product: {
-          ...oats.product,
-          nutritionPer100g: {
-            ...oats.product.nutritionPer100g,
-            fiber: { valueOf: 'x', toString: 'x' },
-          },
-        },
-      }),
+      withFood({ nutritionPer100g: { ...nutrition, fiber: { valueOf: 'x', toString: 'x' } } }),
     ],
     [
       'a serving too small to divide by',
-      withIngredient({
-        ...oats,
-        product: {
-          ...oats.product,
-          nutritionPer100g: undefined,
-          servingGrams: 1e-310,
-          nutritionPerServing: { ...oats.product.nutritionPer100g, calories: 0 },
-        },
+      withFood({
+        nutritionPer100g: undefined,
+        servingGrams: 1e-310,
+        nutritionPerServing: { ...nutrition, calories: 0 },
       }),
     ],
   ])('leaves out a stored recipe with %s', async (_, malformed) => {

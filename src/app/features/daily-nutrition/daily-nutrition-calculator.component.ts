@@ -211,7 +211,7 @@ const HOST_BINDINGS = { class: 'block' };
             aria-label="Foods or recipes"
           >
             <button
-              [class]="tabClasses().foods"
+              class="min-h-9 rounded-md border border-transparent px-3 text-sm font-black text-stone-600 hover:text-stone-900 aria-pressed:border-teal-700 aria-pressed:bg-white aria-pressed:text-teal-700"
               type="button"
               [attr.aria-pressed]="activeTab() === 'foods'"
               (click)="activeTab.set('foods')"
@@ -219,7 +219,7 @@ const HOST_BINDINGS = { class: 'block' };
               Foods
             </button>
             <button
-              [class]="tabClasses().recipes"
+              class="min-h-9 rounded-md border border-transparent px-3 text-sm font-black text-stone-600 hover:text-stone-900 aria-pressed:border-teal-700 aria-pressed:bg-white aria-pressed:text-teal-700"
               type="button"
               [attr.aria-pressed]="activeTab() === 'recipes'"
               (click)="activeTab.set('recipes')"
@@ -462,17 +462,6 @@ export class DailyNutritionCalculatorComponent {
       return 'Your recipes could not be loaded, and are not counted in your day. Reload the page to try again.';
     if (this.deleteFailed()) return 'The recipe could not be deleted. Please try again.';
     return this.state.someRecipesUnreadable() ? 'Some of your recipes could not be read.' : '';
-  });
-
-  protected readonly tabClasses = computed(() => {
-    const base = 'min-h-9 rounded-md border px-3 text-sm font-black';
-    const active = `${base} border-teal-700 bg-white text-teal-700`;
-    const inactive = `${base} border-transparent text-stone-600 hover:text-stone-900`;
-
-    return {
-      foods: this.activeTab() === 'foods' ? active : inactive,
-      recipes: this.activeTab() === 'recipes' ? active : inactive,
-    };
   });
 
   protected setCalorieTarget(event: Event): void {
