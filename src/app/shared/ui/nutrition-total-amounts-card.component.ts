@@ -7,7 +7,7 @@ import { Nutrition } from '../../services/product.model';
     class: 'rounded-lg bg-stone-100 px-3 py-2',
   },
   template: `
-    <span class="block text-xs font-extrabold text-stone-500 uppercase">Amount total</span>
+    <span class="block text-xs font-extrabold text-stone-600 uppercase">{{ label() }}</span>
     <strong class="block text-lg font-black">
       {{ caloriesLabel() }}
     </strong>
@@ -20,7 +20,6 @@ import { Nutrition } from '../../services/product.model';
 export class NutritionTotalAmountsCardComponent {
   readonly total = input.required<Nutrition>();
 
-  /** @deprecated 🚧 work in progress */
   readonly label = input('Amount total');
 
   readonly nutritionToDisplay = input.required<(keyof Nutrition)[]>();

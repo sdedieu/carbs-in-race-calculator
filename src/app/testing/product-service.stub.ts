@@ -3,6 +3,7 @@ import { Nutrition, Product, ProductQuantities } from '../services/product.model
 import { EMPTY_NUTRITION, ProductService } from '../services/product.service';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
+import { RecipeService } from '../features/daily-nutrition/recipe.service';
 
 export const TEST_PRODUCTS: ReadonlyArray<Product> = [
   {
@@ -207,5 +208,11 @@ export class ProductServiceStub {
 }
 
 export function provideProductServiceStub(): Provider {
-  return { provide: ProductService, useFactory: () => new ProductServiceStub() };
+  return [
+    { provide: ProductService, useFactory: () => new ProductServiceStub() },
+    {
+      provide: RecipeService,
+      useFactory: () => ({ recipesResource: rxResource({ stream: () => of([]) }) }),
+    },
+  ];
 }
