@@ -7,6 +7,7 @@ import {
   ProductQuantities,
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { Recipe } from '../recipe.model';
 import { searchByName } from './search-by-name';
 
 export interface DailyNutritionGoals {
@@ -110,6 +111,26 @@ export class DailyNutritionState {
     return this.computeSatus('sugar', this.totals().sugar, this.goals().sugarGrams);
   });
 
+  /** @deprecated 🚧 work in progress */
+  readonly recipes = computed<ReadonlyArray<Recipe>>(() => {
+    throw new Error('🚧 work in progress');
+  });
+
+  /** @deprecated 🚧 work in progress */
+  readonly filteredRecipes = computed<ReadonlyArray<Recipe>>(() => {
+    throw new Error('🚧 work in progress');
+  });
+
+  /** @deprecated 🚧 work in progress */
+  readonly recipesFailed = computed<boolean>(() => {
+    throw new Error('🚧 work in progress');
+  });
+
+  /** @deprecated 🚧 work in progress */
+  readonly recipesLoading = computed<boolean>(() => {
+    throw new Error('🚧 work in progress');
+  });
+
   quantity(productId: ProductId): number {
     return this.quantitiesSignal()[productId] ?? 0;
   }
@@ -153,6 +174,31 @@ export class DailyNutritionState {
     await (product.isFavorite
       ? this.productService.removeAsFavorite(product)
       : this.productService.addAsFavorite(product));
+  }
+
+  /** @deprecated 🚧 work in progress */
+  loggedPortions(_recipeId: string): number {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  setLoggedPortions(_recipeId: string, _value: string | number): void {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  recipeNutrition(_recipe: Recipe, _portions: number): Nutrition {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  saveRecipe(_recipe: Recipe): Promise<void> {
+    throw new Error('🚧 work in progress');
+  }
+
+  /** @deprecated 🚧 work in progress */
+  deleteRecipe(_id: string): Promise<void> {
+    throw new Error('🚧 work in progress');
   }
 
   private addNutrition(left: Nutrition, right: Nutrition): Nutrition {
