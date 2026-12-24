@@ -1,8 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Nutrition, Product, ProductId } from '../../services/product.model';
 import { TargetStatusCardComponent } from '../../shared/ui/target-status-card.component';
 import { DailyNutritionState, DailyNutritionStatus } from './+state/daily-nutrition-state';
 import { DailyFoodRowComponent } from './daily-food-row.component';
+import { RecipeFormComponent } from './recipe-form.component';
+import { RecipeRowComponent } from './recipe-row.component';
+import { Recipe } from './recipe.service';
 
 interface GoalStatusCard {
   key: 'calories' | 'protein' | 'fat' | 'carbs' | 'sugar';
@@ -24,6 +37,12 @@ interface DailyFoodRowViewModel {
   readonly total: Nutrition;
 }
 
+interface RecipeRowViewModel {
+  readonly recipe: Recipe;
+  readonly portions: number;
+  readonly nutrition: Nutrition;
+}
+
 interface NutritionStatus {
   state: 'under target' | 'on target' | 'over target';
   detail: string;
@@ -34,7 +53,12 @@ const HOST_BINDINGS = { class: 'block' };
 
 @Component({
   selector: 'app-daily-nutrition-calculator',
-  imports: [DailyFoodRowComponent, TargetStatusCardComponent],
+  imports: [
+    DailyFoodRowComponent,
+    RecipeFormComponent,
+    RecipeRowComponent,
+    TargetStatusCardComponent,
+  ],
   host: HOST_BINDINGS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -149,84 +173,165 @@ const HOST_BINDINGS = { class: 'block' };
         carbohydrates fill the calories remaining in the 90–100% target range.
       </p>
 
-      <section
-        class="min-w-0 rounded-lg border border-stone-900/10 bg-white/90 p-4 shadow-xl shadow-stone-900/5 lg:p-5"
-        aria-labelledby="daily-food-plan-title"
-        data-test="daily-food-plan"
-      >
-        <div class="mb-4 flex items-center justify-between gap-4">
-          <div>
-            <p class="mb-2 text-xs font-extrabold tracking-widest text-teal-700 uppercase">
-              Quantities in grams
-            </p>
-            <h2 id="daily-food-plan-title" class="text-2xl font-black">Build your day</h2>
-          </div>
-          <button
-            class="min-h-10 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
-            data-test="reset-daily-plan"
-            type="button"
-            (click)="resetPlan()"
-          >
-            Reset
-          </button>
-        </div>
-
-        <div class="mb-3 relative w-fit">
-          <input
-            class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-            type="search"
-            placeholder="Search food..."
-            (input)="setSearch($event)"
-            [value]="searchSignal()"
-          />
-          @if (isLoading()) {
-            <svg
-              class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
+      @if (recipeForm(); as form) {
+        <app-recipe-form [recipe]="form.recipe" (closed)="closeRecipeForm()" />
+      } @else {
+        <section
+          class="min-w-0 rounded-lg border border-stone-900/10 bg-white/90 p-4 shadow-xl shadow-stone-900/5 lg:p-5"
+          aria-labelledby="daily-food-plan-title"
+          data-test="daily-food-plan"
+        >
+          <div class="mb-4 flex items-center justify-between gap-4">
+            <div>
+              <p class="mb-2 text-xs font-extrabold tracking-widest text-teal-700 uppercase">
+                Quantities in grams
+              </p>
+              <h2
+                #dayTitle
+                id="daily-food-plan-title"
+                class="text-2xl font-black outline-none"
+                tabindex="-1"
+              >
+                Build your day
+              </h2>
+            </div>
+            <button
+              class="min-h-10 rounded-lg border border-stone-900/15 bg-white px-4 font-black text-stone-900 hover:border-teal-700/45 hover:bg-teal-50"
+              data-test="reset-daily-plan"
+              type="button"
+              (click)="resetPlan()"
             >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-          }
-        </div>
+              Reset
+            </button>
+          </div>
 
-        <p class="mb-3 text-sm font-semibold text-stone-500">
-          Nutrition reference values shown for every food are per 100 g.
-        </p>
+          <div
+            class="mb-3 grid max-w-md grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1"
+            role="group"
+            aria-label="Foods or recipes"
+          >
+            <button
+              [class]="tabClasses().foods"
+              type="button"
+              [attr.aria-pressed]="activeTab() === 'foods'"
+              (click)="activeTab.set('foods')"
+            >
+              Foods
+            </button>
+            <button
+              [class]="tabClasses().recipes"
+              type="button"
+              [attr.aria-pressed]="activeTab() === 'recipes'"
+              (click)="activeTab.set('recipes')"
+            >
+              Recipes ({{ recipes().length }})
+            </button>
+          </div>
 
-        <div class="grid gap-3" role="list" aria-label="Everyday food library">
-          @for (row of productRows(); track row.product.id) {
-            <app-daily-food-row
-              role="listitem"
-              [product]="row.product"
-              [nutrition]="row.nutrition"
-              [quantity]="row.quantity"
-              [total]="row.total"
-              (quantityChange)="setQuantity(row.product.id, $event)"
-              (favoriteClicked)="favoriteClicked(row.product.id)"
+          <div class="relative mb-3 max-w-md">
+            <input
+              class="min-h-11 w-full rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+              type="search"
+              [attr.aria-label]="activeTab() === 'foods' ? 'Search food' : 'Search recipes'"
+              [placeholder]="activeTab() === 'foods' ? 'Search food...' : 'Search recipes…'"
+              (input)="setSearch($event)"
+              [value]="searchSignal()"
             />
+            @if (isLoading()) {
+              <svg
+                class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle>
+                <path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                ></path>
+              </svg>
+            }
+          </div>
+
+          @if (activeTab() === 'foods') {
+            <p class="mb-3 text-sm font-semibold text-stone-500">
+              Nutrition reference values shown for every food are per 100 g.
+            </p>
+
+            <div class="grid gap-3" role="list" aria-label="Everyday food library">
+              @for (row of productRows(); track row.product.id) {
+                <app-daily-food-row
+                  role="listitem"
+                  [product]="row.product"
+                  [nutrition]="row.nutrition"
+                  [quantity]="row.quantity"
+                  [total]="row.total"
+                  (quantityChange)="setQuantity(row.product.id, $event)"
+                  (favoriteClicked)="favoriteClicked(row.product.id)"
+                />
+              }
+            </div>
+          } @else {
+            @if (recipesError(); as error) {
+              <p
+                class="mb-3 rounded-lg border border-red-500/30 bg-red-50 px-3 py-2.5 text-sm font-bold text-red-800"
+                role="alert"
+              >
+                {{ error }}
+              </p>
+            }
+            @if (recipeRows().length) {
+              <div class="grid gap-3 lg:grid-cols-2" role="list" aria-label="Your recipes">
+                @for (row of recipeRows(); track row.recipe.id) {
+                  <app-recipe-row
+                    role="listitem"
+                    [recipe]="row.recipe"
+                    [portions]="row.portions"
+                    [nutrition]="row.nutrition"
+                    (portionsChange)="setRecipePortions(row.recipe.id, $event)"
+                    (editClicked)="openRecipeForm(row.recipe)"
+                    (deleteClicked)="deleteRecipe(row.recipe)"
+                  />
+                }
+              </div>
+            } @else if (!recipesError()) {
+              <p class="text-sm font-semibold text-stone-500">
+                {{ recipes().length ? 'No recipe matches your search.' : 'No recipe yet.' }}
+              </p>
+            }
+            <button
+              class="mt-3 min-h-10 w-full rounded-lg bg-teal-700 px-4 text-sm font-black text-white hover:bg-teal-800"
+              type="button"
+              (click)="openRecipeForm()"
+            >
+              + New recipe
+            </button>
           }
-        </div>
-      </section>
+        </section>
+      }
     </section>
   `,
 })
 export class DailyNutritionCalculatorComponent {
   protected readonly state = inject(DailyNutritionState);
 
+  private readonly injector = inject(Injector);
+  private readonly dayTitle = viewChild<ElementRef<HTMLElement>>('dayTitle');
+
+  protected readonly activeTab = signal<'foods' | 'recipes'>('foods');
+  /** The open recipe form, with the recipe it edits if any. */
+  protected readonly recipeForm = signal<{ readonly recipe?: Recipe } | undefined>(undefined);
+  private readonly deleteFailed = signal(false);
+
+  protected readonly recipes = this.state.recipes;
   protected readonly filteredProducts = this.state.filteredProducts;
   protected readonly calorieTarget = this.state.calorieTarget;
   protected readonly bodyMassKg = this.state.bodyMassKg;
@@ -327,6 +432,29 @@ export class DailyNutritionCalculatorComponent {
     })),
   );
 
+  protected readonly recipeRows = computed<ReadonlyArray<RecipeRowViewModel>>(() =>
+    this.state.filteredRecipes().map((recipe) => {
+      const portions = this.state.recipePortions(recipe.id);
+      return { recipe, portions, nutrition: this.state.recipeNutrition(recipe, portions || 1) };
+    }),
+  );
+
+  protected readonly recipesError = computed(() => {
+    if (this.state.recipesLoadFailed()) return 'Your recipes could not be loaded.';
+    return this.deleteFailed() ? 'The recipe could not be deleted. Please try again.' : '';
+  });
+
+  protected readonly tabClasses = computed(() => {
+    const base = 'min-h-9 rounded-md border px-3 text-sm font-black';
+    const active = `${base} border-stone-900/10 bg-white text-teal-700`;
+    const inactive = `${base} border-transparent text-stone-600 hover:text-stone-900`;
+
+    return {
+      foods: this.activeTab() === 'foods' ? active : inactive,
+      recipes: this.activeTab() === 'recipes' ? active : inactive,
+    };
+  });
+
   protected setCalorieTarget(event: Event): void {
     this.state.setCalorieTarget(this.inputValue(event));
   }
@@ -339,12 +467,45 @@ export class DailyNutritionCalculatorComponent {
     this.state.setQuantity(productId, value);
   }
 
+  protected setRecipePortions(recipeId: Recipe['id'], value: string): void {
+    this.state.setRecipePortions(recipeId, value);
+  }
+
+  protected openRecipeForm(recipe?: Recipe): void {
+    this.state.setSearchTerm(''); // the form uses the same search, for its ingredients
+    this.recipeForm.set({ recipe });
+  }
+
+  protected closeRecipeForm(): void {
+    this.state.setSearchTerm('');
+    this.recipeForm.set(undefined);
+    this.focusDayTitle();
+  }
+
+  protected async deleteRecipe({ id, name }: Recipe): Promise<void> {
+    if (!confirm(`Delete the recipe "${name}"? This cannot be undone.`)) return;
+
+    this.deleteFailed.set(false);
+    try {
+      await this.state.deleteRecipe(id);
+      this.focusDayTitle();
+    } catch (error) {
+      console.error(error);
+      this.deleteFailed.set(true);
+    }
+  }
+
   protected setSearch(event: Event): void {
     this.state.setSearchTerm(this.inputValue(event));
   }
 
   protected resetPlan(): void {
     this.state.resetPlan();
+  }
+
+  /** The pressed button is gone from the page: keep the keyboard focus nearby. */
+  private focusDayTitle(): void {
+    afterNextRender(() => this.dayTitle()?.nativeElement.focus(), { injector: this.injector });
   }
 
   private goalCardClasses(toneClass: string): string {

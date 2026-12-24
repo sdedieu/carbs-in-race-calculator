@@ -7,6 +7,7 @@ import {
   ProductQuantities,
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
+import { Recipe, RecipeService } from '../recipe.service';
 import { searchByName } from './search-by-name';
 
 export interface DailyNutritionGoals {
@@ -31,12 +32,14 @@ export interface DailyNutritionStatus {
 @Service()
 export class DailyNutritionState {
   private readonly productService = inject(ProductService);
+  private readonly recipeService = inject(RecipeService);
 
   private readonly calorieTargetSignal = signal(2_100);
   private readonly bodyMassKgSignal = signal(76);
   private readonly quantitiesSignal = signal<ProductQuantities>(
     this.productService.createEmptyQuantities(this.productService.dailyProducts()),
   );
+  private readonly recipePortionsSignal = signal<Readonly<Record<Recipe['id'], number>>>({});
   readonly searchSignal = this.productService.search;
   readonly searchLowerCase = this.productService.searchLowerCase;
   readonly isLoading = computed(
@@ -47,6 +50,9 @@ export class DailyNutritionState {
 
   readonly products = computed(() => this.productService.dailyProducts());
   readonly filteredProducts = computed(() => searchByName(this.products(), this.searchLowerCase()));
+  readonly recipes = this.recipeService.recipes;
+  readonly recipesLoadFailed = this.recipeService.loadFailed;
+  readonly filteredRecipes = computed(() => searchByName(this.recipes(), this.searchLowerCase()));
   readonly calorieTarget = computed(() => this.calorieTargetSignal());
   readonly bodyMassKg = computed(() => this.bodyMassKgSignal());
 
@@ -74,10 +80,12 @@ export class DailyNutritionState {
   });
 
   readonly totals = computed<Nutrition>(() => {
-    return this.products().reduce(
-      (total, product) => this.addNutrition(total, this.selectedNutrition(product)),
-      { ...EMPTY_NUTRITION },
-    );
+    return this.sumNutrition([
+      ...this.products().map((product) => this.selectedNutrition(product)),
+      ...this.recipes().map((recipe) =>
+        this.recipeNutrition(recipe, this.recipePortions(recipe.id)),
+      ),
+    ]);
   });
 
   readonly calorieStatus = computed<DailyNutritionStatus>(() => {
@@ -122,6 +130,22 @@ export class DailyNutritionState {
     return this.productService.calculateNutritionForGrams(product, this.quantity(product.id));
   }
 
+  recipePortions(recipeId: Recipe['id']): number {
+    return this.recipePortionsSignal()[recipeId] ?? 0;
+  }
+
+  /** The nutrition of some portions of a recipe, as if each ingredient had been added. */
+  recipeNutrition(recipe: Omit<Recipe, 'id'>, portions: number): Nutrition {
+    return this.sumNutrition(
+      recipe.ingredients.map(({ product, grams }) =>
+        this.productService.calculateNutritionForGrams(
+          product,
+          (grams * portions) / recipe.portions,
+        ),
+      ),
+    );
+  }
+
   setCalorieTarget(value: string | number): void {
     this.calorieTargetSignal.set(this.clampNumber(value, 0, 10000));
   }
@@ -139,12 +163,27 @@ export class DailyNutritionState {
     }));
   }
 
+  setRecipePortions(recipeId: Recipe['id'], value: string | number): void {
+    const portions = this.clampNumber(value, 0, 100);
+
+    this.recipePortionsSignal.update((current) => ({ ...current, [recipeId]: portions }));
+  }
+
+  saveRecipe(recipe: Recipe): Promise<void> {
+    return this.recipeService.save(recipe);
+  }
+
+  deleteRecipe(recipeId: Recipe['id']): Promise<void> {
+    return this.recipeService.delete(recipeId);
+  }
+
   setSearchTerm(searchTerm: string): void {
     this.productService.search.set(searchTerm);
   }
 
   resetPlan(): void {
     this.quantitiesSignal.set(this.productService.createEmptyQuantities(this.products()));
+    this.recipePortionsSignal.set({});
   }
 
   async favoriteClicked(productId: string): Promise<void> {
@@ -153,6 +192,12 @@ export class DailyNutritionState {
     await (product.isFavorite
       ? this.productService.removeAsFavorite(product)
       : this.productService.addAsFavorite(product));
+  }
+
+  private sumNutrition(nutritions: ReadonlyArray<Nutrition>): Nutrition {
+    return nutritions.reduce((total, nutrition) => this.addNutrition(total, nutrition), {
+      ...EMPTY_NUTRITION,
+    });
   }
 
   private addNutrition(left: Nutrition, right: Nutrition): Nutrition {
