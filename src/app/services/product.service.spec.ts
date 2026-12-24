@@ -161,6 +161,25 @@ describe('ProductService', () => {
     );
   });
 
+  it('should forget the previous search once it is cleared', async () => {
+    vi.useFakeTimers();
+    try {
+      const type = async (search: string, wait: number) => {
+        service.search.set(search);
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(wait);
+        return service.searchLowerCase();
+      };
+
+      expect(await type('Yogurt', 300)).toBe('yogurt');
+      expect(await type('', 10)).toBe('');
+      expect(await type('Oats', 10)).toBe('');
+      expect(await type('Oats', 300)).toBe('oats');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should add a favorite under the product document id', async () => {
     const banana = { ...findProduct(TEST_PRODUCTS, 'banana'), isFavorite: false };
     const { id: _id, ...bananaData } = banana;

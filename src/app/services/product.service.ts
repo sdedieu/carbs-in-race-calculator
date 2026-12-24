@@ -70,8 +70,10 @@ export class ProductService {
   products$: Observable<Product[]> = EMPTY as Observable<Product[]>; // initialize with an empty observable
 
   readonly search = signal<string>('');
-  readonly debouncedSearch = debounced(this.search, 300);
-  /** Only typing is debounced: a cleared search applies at once. */
+  /** Only typing is debounced: a cleared search applies at once, and is not remembered. */
+  readonly debouncedSearch = debounced(this.search, (search) =>
+    search ? new Promise<void>((resolve) => setTimeout(resolve, 300)) : undefined,
+  );
   readonly searchLowerCase = computed(() =>
     this.search() ? this.debouncedSearch.value().toLocaleLowerCase() : '',
   );

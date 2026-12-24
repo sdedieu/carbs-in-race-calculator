@@ -19,6 +19,8 @@ async function openRecipeForm(page: Page): Promise<Locator> {
 async function addOats(form: Locator): Promise<void> {
   await form.getByLabel('Search food').fill('oat');
   await form.getByRole('button', { name: 'Add Rolled oats' }).click();
+  // Adding a food moves the focus to its weight: typing elsewhere before that would end up there.
+  await expect(form.getByLabel('Rolled oats weight in grams')).toBeFocused();
 }
 
 function save(form: Locator): Promise<void> {
