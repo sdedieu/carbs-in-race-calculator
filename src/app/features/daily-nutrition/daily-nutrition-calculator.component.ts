@@ -4,6 +4,7 @@ import { TargetStatusCardComponent } from '../../shared/ui/target-status-card.co
 import { DailyNutritionState, DailyNutritionStatus } from './+state/daily-nutrition-state';
 import { DailyFoodRowComponent } from './daily-food-row.component';
 import { Recipe } from './recipe.model';
+import { RecipeRowComponent } from './recipe-row.component';
 
 interface GoalStatusCard {
   key: 'calories' | 'protein' | 'fat' | 'carbs' | 'sugar';
@@ -25,7 +26,6 @@ interface DailyFoodRowViewModel {
   readonly total: Nutrition;
 }
 
-/** @deprecated 🚧 work in progress */
 interface RecipeRowViewModel {
   readonly recipe: Recipe;
   readonly portions: number;
@@ -42,7 +42,7 @@ const HOST_BINDINGS = { class: 'block' };
 
 @Component({
   selector: 'app-daily-nutrition-calculator',
-  imports: [DailyFoodRowComponent, TargetStatusCardComponent],
+  imports: [DailyFoodRowComponent, RecipeRowComponent, TargetStatusCardComponent],
   host: HOST_BINDINGS,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -179,56 +179,93 @@ const HOST_BINDINGS = { class: 'block' };
           </button>
         </div>
 
-        <div class="mb-3 relative w-fit">
-          <input
-            class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
-            type="search"
-            placeholder="Search food..."
-            (input)="setSearch($event)"
-            [value]="searchSignal()"
-          />
-          @if (isLoading()) {
-            <svg
-              class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
+        <div
+          class="mb-4 grid grid-cols-2 rounded-lg bg-stone-100 p-1"
+          role="group"
+          aria-label="Foods or recipes"
+        >
+          @for (option of viewOptions(); track option.view) {
+            <button
+              class="min-h-11 rounded-md px-3 text-sm font-black text-stone-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 aria-pressed:bg-teal-800 aria-pressed:text-white"
+              type="button"
+              [attr.aria-pressed]="view() === option.view"
+              (click)="view.set(option.view)"
             >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
+              {{ option.label }}
+            </button>
           }
         </div>
 
-        <p class="mb-3 text-sm font-semibold text-stone-500">
-          Nutrition reference values shown for every food are per 100 g.
-        </p>
-
-        <div class="grid gap-3" role="list" aria-label="Everyday food library">
-          @for (row of productRows(); track row.product.id) {
-            <app-daily-food-row
-              role="listitem"
-              [product]="row.product"
-              [nutrition]="row.nutrition"
-              [quantity]="row.quantity"
-              [total]="row.total"
-              (quantityChange)="setQuantity(row.product.id, $event)"
-              (favoriteClicked)="favoriteClicked(row.product.id)"
+        @if (view() === 'foods') {
+          <div class="mb-3 relative w-fit">
+            <input
+              class="min-h-11 rounded-lg border border-stone-900/20 bg-white px-3 text-base font-extrabold text-stone-900 outline-none focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+              type="search"
+              placeholder="Search food..."
+              (input)="setSearch($event)"
+              [value]="searchSignal()"
             />
+            @if (isLoading()) {
+              <svg
+                class="absolute top-3 right-8 size-5 animate-spin text-teal-600"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle>
+                <path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                ></path>
+              </svg>
+            }
+          </div>
+
+          <p class="mb-3 text-sm font-semibold text-stone-500">
+            Nutrition reference values shown for every food are per 100 g.
+          </p>
+
+          <div class="grid gap-3" role="list" aria-label="Everyday food library">
+            @for (row of productRows(); track row.product.id) {
+              <app-daily-food-row
+                role="listitem"
+                [product]="row.product"
+                [nutrition]="row.nutrition"
+                [quantity]="row.quantity"
+                [total]="row.total"
+                (quantityChange)="setQuantity(row.product.id, $event)"
+                (favoriteClicked)="favoriteClicked(row.product.id)"
+              />
+            }
+          </div>
+        } @else {
+          @if (recipesMessage()) {
+            <p class="mb-3 font-semibold text-stone-600">{{ recipesMessage() }}</p>
           }
-        </div>
+          <div class="mb-3 grid gap-3" role="list" aria-label="Recipes">
+            @for (row of recipeRows(); track row.recipe.id) {
+              <app-recipe-row
+                role="listitem"
+                [recipe]="row.recipe"
+                [portions]="row.portions"
+                [nutrition]="row.nutrition"
+              />
+            }
+          </div>
+        }
       </section>
+
+      <p class="sr-only" role="status">
+        {{ view() === 'recipes' ? recipesStatus() : '' }}
+      </p>
     </section>
   `,
 })
@@ -335,15 +372,38 @@ export class DailyNutritionCalculatorComponent {
     })),
   );
 
-  /** @deprecated 🚧 work in progress */
   protected readonly view = signal<'foods' | 'recipes'>('foods');
 
   /** @deprecated 🚧 work in progress */
   protected readonly editor = signal<{ readonly recipe?: Recipe } | undefined>(undefined);
 
+  protected readonly viewOptions = computed(() => {
+    const isCounted = !this.state.recipesLoading() && !this.state.recipesFailed();
+    const count = isCounted ? ` (${this.state.recipes().length})` : '';
+    return [
+      { view: 'foods', label: 'Foods' },
+      { view: 'recipes', label: `Recipes${count}` },
+    ] as const;
+  });
+
   /** @deprecated 🚧 work in progress */
-  protected readonly recipeRows = computed<ReadonlyArray<RecipeRowViewModel>>(() => {
-    throw new Error('🚧 work in progress');
+  protected readonly recipeRows = computed<ReadonlyArray<RecipeRowViewModel>>(() =>
+    this.state.recipes().map((recipe) => {
+      const portions = this.state.loggedPortions(recipe.id);
+      return { recipe, portions, nutrition: this.state.recipeNutrition(recipe, portions || 1) };
+    }),
+  );
+
+  protected readonly recipesMessage = computed(() => {
+    if (this.state.recipesFailed()) return 'Recipes could not be loaded.';
+    if (this.state.recipesLoading() || this.state.recipes().length) return '';
+    return 'No recipe yet.';
+  });
+
+  protected readonly recipesStatus = computed(() => {
+    const count = this.state.recipes().length;
+    if (!count) return this.recipesMessage();
+    return `${count} ${count === 1 ? 'recipe' : 'recipes'}, ${this.calorieLabels().current} logged today`;
   });
 
   protected setCalorieTarget(event: Event): void {
