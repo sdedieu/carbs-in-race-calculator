@@ -4,6 +4,7 @@ import {
   ProductServiceStub,
   provideProductServiceStub,
 } from '../../../testing/product-service.stub';
+import { provideRecipeServiceStub, TEST_RECIPE } from '../../../testing/recipe-service.stub';
 import { DailyNutritionState } from './daily-nutrition-state';
 
 describe('DailyNutritionState', () => {
@@ -11,7 +12,7 @@ describe('DailyNutritionState', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [DailyNutritionState, provideProductServiceStub()],
+      providers: [DailyNutritionState, provideProductServiceStub(), provideRecipeServiceStub()],
     });
     state = TestBed.inject(DailyNutritionState);
   });
@@ -111,5 +112,39 @@ describe('DailyNutritionState', () => {
     expect(state.products().find((product) => product.id === 'rolled-oats')?.isFavorite).toBe(
       false,
     );
+  });
+
+  it('counts a logged recipe as if each ingredient had been added', () => {
+    state.setRecipePortions(TEST_RECIPE.id, 2);
+    const logged = state.totals();
+
+    state.resetPlan();
+    state.setQuantity('rolled-oats', 80);
+    state.setQuantity('banana', 100);
+
+    expect(logged).toEqual(state.totals());
+  });
+
+  it('counts half of a recipe of 2 portions when one portion is logged', () => {
+    state.setRecipePortions(TEST_RECIPE.id, 1);
+
+    // (80 g of oats + 100 g of banana) / 2
+    expect(state.totals().carbs).toBeCloseTo((0.8 * 66.3 + 22.8) / 2);
+    expect(state.totals().calories).toBeCloseTo((0.8 * 389 + 89) / 2);
+  });
+
+  it('resets the logged recipes with the foods', () => {
+    state.setRecipePortions(TEST_RECIPE.id, 1);
+    state.resetPlan();
+
+    expect(state.recipePortions(TEST_RECIPE.id)).toBe(0);
+    expect(state.totals().calories).toBe(0);
+  });
+
+  it('no longer counts a deleted recipe', async () => {
+    state.setRecipePortions(TEST_RECIPE.id, 1);
+    await state.deleteRecipe(TEST_RECIPE.id);
+
+    expect(state.totals().calories).toBe(0);
   });
 });

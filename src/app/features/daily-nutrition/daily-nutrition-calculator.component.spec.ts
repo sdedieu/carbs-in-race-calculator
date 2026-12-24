@@ -6,15 +6,28 @@ import {
   setInputValue,
 } from '../../testing/dom-testing';
 import { provideProductServiceStub } from '../../testing/product-service.stub';
+import { ProductService } from '../../services/product.service';
+import { provideRecipeServiceStub, RecipeServiceStub } from '../../testing/recipe-service.stub';
 import { DailyNutritionCalculatorComponent } from './daily-nutrition-calculator.component';
+import { RecipeService } from './recipe.service';
 
 describe('Daily nutrition calculator', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [DailyNutritionCalculatorComponent],
-      providers: [provideProductServiceStub()],
+      providers: [provideProductServiceStub(), provideRecipeServiceStub()],
     }).compileComponents();
   });
+
+  function openRecipes() {
+    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+
+    getButtonByName(page, 'Recipes (1)').click();
+    fixture.detectChanges();
+    return { fixture, page };
+  }
 
   it('turns calorie and body-mass preferences into daily macro goals', () => {
     const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
@@ -100,5 +113,82 @@ describe('Daily nutrition calculator', () => {
     favoriteBanana.click();
     fixture.detectChanges();
     expect(favoriteBanana.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the nutrition of a recipe, then of its logged portions', () => {
+    const { fixture, page } = openRecipes();
+
+    const row = page.querySelector('[data-test="recipe-row"]')!;
+    expect(normalizedText(row)).toContain('2 portions · 1 portion = 90 g');
+    expect(normalizedText(row)).toContain('Per portion: 200 kcal · 38 g carbs');
+
+    setInputValue(getInputByLabel(page, 'Banana oats portions'), '2');
+    fixture.detectChanges();
+
+    expect(normalizedText(row)).toContain('Logged: 400 kcal · 76 g carbs');
+    expect(normalizedText(page.querySelector('[data-test="daily-calorie-status"]')!)).toContain(
+      '400 kcal / 1,890 kcal',
+    );
+  });
+
+  it('refuses to save a recipe without ingredient', () => {
+    const { fixture, page } = openRecipes();
+    getButtonByName(page, '+ New recipe').click();
+    fixture.detectChanges();
+    setInputValue(getInputByLabel(page, 'Name'), 'Energy balls');
+    getButtonByName(page, 'Save recipe').click();
+    fixture.detectChanges();
+
+    expect(normalizedText(page.querySelector('[role="alert"]')!)).toBe(
+      'Add at least one ingredient to save this recipe.',
+    );
+    getButtonByName(page, 'Cancel').click();
+    fixture.detectChanges();
+    expect(normalizedText(page)).toContain('Recipes (1)');
+  });
+
+  it('keeps a recipe whose deletion is not confirmed', () => {
+    vi.stubGlobal('confirm', () => false);
+    const { fixture, page } = openRecipes();
+    getButtonByName(page, 'Delete Banana oats').click();
+    fixture.detectChanges();
+
+    expect(normalizedText(page)).toContain('Recipes (1)');
+    vi.unstubAllGlobals();
+  });
+
+  it('says when recipes cannot be loaded, also next to the foods', () => {
+    const recipes = TestBed.inject(RecipeService) as unknown as RecipeServiceStub;
+    recipes.loadFailed.set(true);
+    const fixture = TestBed.createComponent(DailyNutritionCalculatorComponent);
+    fixture.detectChanges();
+
+    expect(normalizedText(fixture.nativeElement.querySelector('[role="alert"]'))).toContain(
+      'Your recipes could not be loaded',
+    );
+  });
+
+  it('says when a recipe could not be deleted', async () => {
+    vi.stubGlobal('confirm', () => true);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const recipes = TestBed.inject(RecipeService) as unknown as RecipeServiceStub;
+    vi.spyOn(recipes, 'delete').mockRejectedValue(new Error('denied'));
+    const { fixture, page } = openRecipes();
+    getButtonByName(page, 'Delete Banana oats').click();
+    await fixture.whenStable();
+
+    expect(normalizedText(page.querySelector('[role="alert"]')!)).toBe(
+      'The recipe could not be deleted. Please try again.',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('searches recipes without reading the food catalog', () => {
+    const { fixture, page } = openRecipes();
+    setInputValue(getInputByLabel(page, 'Search recipes'), 'bolognese');
+    fixture.detectChanges();
+
+    expect(normalizedText(page)).toContain('No recipe matches your search.');
+    expect(TestBed.inject(ProductService).search()).toBe('');
   });
 });

@@ -6,13 +6,14 @@ import {
   setInputValue,
 } from './testing/dom-testing';
 import { provideProductServiceStub } from './testing/product-service.stub';
+import { provideRecipeServiceStub } from './testing/recipe-service.stub';
 import { App } from './app';
 
 describe('Fuel and nutrition application', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideProductServiceStub()],
+      providers: [provideProductServiceStub(), provideRecipeServiceStub()],
     }).compileComponents();
   });
 
