@@ -8,6 +8,7 @@ import {
 } from '../../../services/product.model';
 import { EMPTY_NUTRITION, ProductService } from '../../../services/product.service';
 import { Recipe } from '../recipe.model';
+import { RecipeService } from '../recipe.service';
 import { searchByName } from './search-by-name';
 
 export interface DailyNutritionGoals {
@@ -32,12 +33,14 @@ export interface DailyNutritionStatus {
 @Service()
 export class DailyNutritionState {
   private readonly productService = inject(ProductService);
+  private readonly recipeService = inject(RecipeService);
 
   private readonly calorieTargetSignal = signal(2_100);
   private readonly bodyMassKgSignal = signal(76);
   private readonly quantitiesSignal = signal<ProductQuantities>(
     this.productService.createEmptyQuantities(this.productService.dailyProducts()),
   );
+  private readonly loggedPortionsSignal = signal<Record<string, number>>({});
   readonly searchSignal = this.productService.search;
   readonly searchLowerCase = this.productService.searchLowerCase;
   readonly isLoading = computed(
@@ -111,9 +114,11 @@ export class DailyNutritionState {
     return this.computeSatus('sugar', this.totals().sugar, this.goals().sugarGrams);
   });
 
-  /** @deprecated 🚧 work in progress */
   readonly recipes = computed<ReadonlyArray<Recipe>>(() => {
-    throw new Error('🚧 work in progress');
+    const { recipesResource } = this.recipeService;
+    // Reading a failed resource throws, which would break the food totals.
+    if (!recipesResource.hasValue()) return [];
+    return [...recipesResource.value()].sort((a, b) => a.name.localeCompare(b.name));
   });
 
   /** @deprecated 🚧 work in progress */
@@ -121,15 +126,9 @@ export class DailyNutritionState {
     throw new Error('🚧 work in progress');
   });
 
-  /** @deprecated 🚧 work in progress */
-  readonly recipesFailed = computed<boolean>(() => {
-    throw new Error('🚧 work in progress');
-  });
+  readonly recipesFailed = computed(() => !!this.recipeService.recipesResource.error());
 
-  /** @deprecated 🚧 work in progress */
-  readonly recipesLoading = computed<boolean>(() => {
-    throw new Error('🚧 work in progress');
-  });
+  readonly recipesLoading = computed(() => this.recipeService.recipesResource.isLoading());
 
   quantity(productId: ProductId): number {
     return this.quantitiesSignal()[productId] ?? 0;
@@ -176,9 +175,8 @@ export class DailyNutritionState {
       : this.productService.addAsFavorite(product));
   }
 
-  /** @deprecated 🚧 work in progress */
-  loggedPortions(_recipeId: string): number {
-    throw new Error('🚧 work in progress');
+  loggedPortions(recipeId: string): number {
+    return this.loggedPortionsSignal()[recipeId] ?? 0;
   }
 
   /** @deprecated 🚧 work in progress */
@@ -186,14 +184,19 @@ export class DailyNutritionState {
     throw new Error('🚧 work in progress');
   }
 
-  /** @deprecated 🚧 work in progress */
-  recipeNutrition(_recipe: Recipe, _portions: number): Nutrition {
-    throw new Error('🚧 work in progress');
+  recipeNutrition(recipe: Recipe, portions: number): Nutrition {
+    return recipe.ingredients
+      .map(({ product, grams }) =>
+        this.productService.calculateNutritionForGrams(
+          product,
+          (grams * portions) / recipe.portions,
+        ),
+      )
+      .reduce(this.addNutrition, EMPTY_NUTRITION);
   }
 
-  /** @deprecated 🚧 work in progress */
-  saveRecipe(_recipe: Recipe): Promise<void> {
-    throw new Error('🚧 work in progress');
+  saveRecipe(recipe: Recipe): Promise<void> {
+    return this.recipeService.save(recipe);
   }
 
   /** @deprecated 🚧 work in progress */
